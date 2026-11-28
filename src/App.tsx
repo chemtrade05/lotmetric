@@ -752,6 +752,125 @@ export function App() {
     );
   }, []);
 
+  // Interactive chart dragging: sync SL level changes directly to calculator + live R:R
+  const handleDragStopLoss = useCallback(
+    (rawPrice: number) => {
+      if (!Number.isFinite(rawPrice) || rawPrice <= 0) return;
+      manualEntryRef.current = true;
+
+      setInput((prev) => {
+        const entryDec = parseNumericInput(prev.entryPrice);
+        const pipDec = parseNumericInput(prev.pipSize) ?? new Decimal(instrument.pipSize);
+        const minStep = pipDec.gt(0)
+          ? pipDec
+          : new Decimal(1).div(new Decimal(10).pow(instrument.priceDecimals));
+
+        let nextSlDec = new Decimal(rawPrice);
+        let nextDirection: TradeDirection = prev.direction;
+
+        if (entryDec && entryDec.gt(0)) {
+          const diff = entryDec.minus(nextSlDec);
+          if (diff.abs().lt(minStep)) {
+            nextSlDec =
+              prev.direction === 'long' ? entryDec.minus(minStep) : entryDec.plus(minStep);
+          }
+          if (nextSlDec.lte(0)) return prev;
+          nextDirection = nextSlDec.lt(entryDec) ? 'long' : 'short';
+        }
+
+        const nextSlStr = formatPriceString(nextSlDec.toNumber(), instrument.priceDecimals);
+        const nextSlPips =
+          entryDec && entryDec.gt(0) && pipDec.gt(0)
+            ? formatCompactDecimal(entryDec.minus(nextSlDec).abs().div(pipDec).toNumber(), 1)
+            : prev.stopLossPips;
+
+        // Preserve existing TP chart level when dragging SL so R:R recalculates dynamically!
+        let nextTpMode = prev.takeProfitMode;
+        let nextTpPrice = prev.takeProfitPrice;
+
+        if (prev.takeProfitEnabled && entryDec && entryDec.gt(0)) {
+          const currentCalc = calculatePositionSize(prev);
+          const currentTpPrice = currentCalc.valid ? currentCalc.takeProfit.targetPrice : null;
+
+          if (currentTpPrice !== null && Number.isFinite(currentTpPrice)) {
+            const tpOnProfitSide =
+              nextDirection === 'long'
+                ? currentTpPrice > entryDec.toNumber()
+                : currentTpPrice < entryDec.toNumber();
+
+            if (tpOnProfitSide) {
+              nextTpMode = 'price';
+              nextTpPrice = formatPriceString(currentTpPrice, instrument.priceDecimals);
+            } else {
+              // If user dragged SL across Entry flipping direction, mirror TP cleanly to valid side
+              const rrFallback = parseNumericInput(prev.takeProfitRR) ?? new Decimal(2);
+              const slDist = entryDec.minus(nextSlDec).abs();
+              const mirroredTp =
+                nextDirection === 'long'
+                  ? entryDec.plus(slDist.mul(rrFallback))
+                  : entryDec.minus(slDist.mul(rrFallback));
+              if (mirroredTp.gt(0)) {
+                nextTpMode = 'price';
+                nextTpPrice = formatPriceString(mirroredTp.toNumber(), instrument.priceDecimals);
+              }
+            }
+          }
+        }
+
+        return {
+          ...prev,
+          direction: nextDirection,
+          stopLossPrice: nextSlStr,
+          stopLossPips: nextSlPips,
+          takeProfitMode: nextTpMode,
+          takeProfitPrice: nextTpPrice,
+        };
+      });
+    },
+    [instrument.pipSize, instrument.priceDecimals],
+  );
+
+  // Interactive chart dragging: sync TP level changes directly to calculator + live R:R
+  const handleDragTakeProfit = useCallback(
+    (rawPrice: number) => {
+      if (!Number.isFinite(rawPrice) || rawPrice <= 0) return;
+
+      setInput((prev) => {
+        const entryDec = parseNumericInput(prev.entryPrice);
+        const pipDec = parseNumericInput(prev.pipSize) ?? new Decimal(instrument.pipSize);
+        const minStep = pipDec.gt(0)
+          ? pipDec
+          : new Decimal(1).div(new Decimal(10).pow(instrument.priceDecimals));
+
+        let dir: TradeDirection = prev.direction;
+        if (prev.stopLossMode === 'price' && entryDec) {
+          const slDec = parseNumericInput(prev.stopLossPrice);
+          if (slDec && !slDec.eq(entryDec)) {
+            dir = entryDec.gt(slDec) ? 'long' : 'short';
+          }
+        }
+
+        let nextTpDec = new Decimal(rawPrice);
+        if (entryDec && entryDec.gt(0)) {
+          if (dir === 'long' && nextTpDec.lte(entryDec.plus(minStep))) {
+            nextTpDec = entryDec.plus(minStep);
+          } else if (dir === 'short' && nextTpDec.gte(entryDec.minus(minStep))) {
+            nextTpDec = entryDec.minus(minStep);
+          }
+        }
+        if (nextTpDec.lte(0)) return prev;
+
+        return {
+          ...prev,
+          takeProfitEnabled: true,
+          takeProfitMode: 'price',
+          takeProfitPrice: formatPriceString(nextTpDec.toNumber(), instrument.priceDecimals),
+        };
+      });
+    },
+    [instrument.pipSize, instrument.priceDecimals],
+  );
+
   return (
     <div className="relative min-h-screen flex flex-col">
       <div className="app-ambient-backdrop" aria-hidden="true" />
@@ -768,10 +887,10 @@ export function App() {
           t={t}
         />
 
-        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:py-7">
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:py-6">
           {activeTab === 'calculator' ? (
             <div className="space-y-6">
-              {/* Primary 2-column tool workspace: Calculator + Viewport-fitted Sticky Chart */}
+              {/* Primary 2-column tool workspace: Calculator + Exact-Aligned Sticky Chart */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
                 <div className="lg:col-span-6">
                   <CalculatorPanel
@@ -796,7 +915,7 @@ export function App() {
                   />
                 </div>
 
-                <div className="lg:col-span-6 lg:sticky lg:top-[72px]">
+                <div className="lg:col-span-6 lg:sticky lg:top-[84px]">
                   <TradingViewChart
                     instrument={instrument}
                     quote={quote}
@@ -806,6 +925,8 @@ export function App() {
                     stopLossLevel={chartLevels.stopLossLevel}
                     takeProfitLevel={chartLevels.takeProfitLevel}
                     rrLabel={chartLevels.rrLabel}
+                    onDragStopLoss={handleDragStopLoss}
+                    onDragTakeProfit={handleDragTakeProfit}
                     locale={locale}
                     t={t}
                   />

@@ -82,10 +82,8 @@ export function BrokerComparison({ config, locale, t }: BrokerComparisonProps) {
               </span>
               <a
                 href={broker.url}
+                target="_blank"
                 rel="nofollow sponsored noopener noreferrer"
-                onClick={(e) => {
-                  if (broker.url.startsWith('#')) e.preventDefault();
-                }}
                 className="inline-flex items-center gap-1 rounded-[8px] border border-[#342A54] bg-[#19142A] px-2.5 py-1.5 text-xs font-semibold text-[#D5CBF2] transition-colors hover:border-[#8B6CE8] hover:text-white"
               >
                 <span>{t.monetization.openSpecs}</span>

@@ -64,7 +64,7 @@ export function getMonetizationConfig(): MonetizationConfig {
         platforms: 'MT4 / MT5 / cTrader',
         notesRu: 'Контракт 100 oz по XAU/USD и 1 контракт по индексам US30/USTEC.',
         notesEn: 'Standard 100 oz XAU/USD contracts and 1-unit US30/USTEC index CFDs.',
-        url: '#partner-ic-markets',
+        url: 'https://www.icmarkets.com/global/en/trading-markets/forex',
       },
       {
         id: 'pepperstone',
@@ -77,7 +77,7 @@ export function getMonetizationConfig(): MonetizationConfig {
         platforms: 'TradingView / MT5 / cTrader',
         notesRu: 'Прямая торговля с графиков TradingView, узкие спреды на мажорах и золоте.',
         notesEn: 'Direct execution from TradingView charts with tight major and gold spreads.',
-        url: '#partner-pepperstone',
+        url: 'https://pepperstone.com/en/trading/markets/',
       },
       {
         id: 'tickmill',
@@ -90,7 +90,7 @@ export function getMonetizationConfig(): MonetizationConfig {
         platforms: 'MT4 / MT5 / TradingView',
         notesRu: 'Комиссия от $2 за сторону на Raw-счетах, прозрачные спецификации контрактов.',
         notesEn: 'Commissions from $2 per side on Raw accounts with transparent contract specs.',
-        url: '#partner-tickmill',
+        url: 'https://www.tickmill.com/trading/forex',
       },
     ],
   };

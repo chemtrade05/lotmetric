@@ -83,3 +83,10 @@ input[type="number"]::-webkit-outer-spin-button {
 body.modal-open .tv-iframe-host {
   visibility: hidden !important;
 }
+
+/* Force crisp vertical double-arrow cursor when hovering or dragging SL / TP levels */
+.chart-drag-ns,
+.chart-drag-ns * {
+  cursor: ns-resize !important;
+  user-select: none !important;
+}

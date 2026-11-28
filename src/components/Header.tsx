@@ -29,8 +29,8 @@ export function Header({
   const hasDelta = typeof delta === 'number' && Number.isFinite(delta);
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#241D37]/90 bg-[#0B0912]/88 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <header className="sticky top-0 z-30 border-b border-[#241D37]/90 bg-[#0B0912]/88 backdrop-blur-md md:h-[60px]">
+      <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 md:h-full md:py-0">
         {/* Brand + primary workspace tabs */}
         <div className="flex items-center gap-5">
           <button
