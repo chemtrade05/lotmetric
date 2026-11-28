@@ -17,10 +17,12 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Link2,
   Lock,
   MoveVertical,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Unlock,
 } from 'lucide-react';
 import { formatPriceString } from '../engine/parser';
@@ -31,7 +33,7 @@ import {
   type CandleBar,
   type ChartTimeframe,
 } from '../services/quotes';
-import type { Instrument, LiveQuote, Locale } from '../types/trading';
+import type { EntryDragMode, Instrument, LiveQuote, Locale } from '../types/trading';
 
 interface TradingViewChartProps {
   instrument: Instrument;
@@ -42,13 +44,14 @@ interface TradingViewChartProps {
   stopLossLevel: number | null;
   takeProfitLevel: number | null;
   rrLabel: string | null;
+  onDragEntry: (nextPrice: number, mode: Exclude<EntryDragMode, 'locked'>) => void;
   onDragStopLoss: (nextPrice: number) => void;
   onDragTakeProfit: (nextPrice: number) => void;
   locale: Locale;
   t: TranslationDictionary;
 }
 
-type DragTarget = 'sl' | 'tp';
+type DragTarget = 'entry' | 'sl' | 'tp';
 
 interface ContextMenuState {
   x: number;
@@ -115,6 +118,7 @@ export function TradingViewChart({
   stopLossLevel,
   takeProfitLevel,
   rrLabel,
+  onDragEntry,
   onDragStopLoss,
   onDragTakeProfit,
   locale,
@@ -127,8 +131,9 @@ export function TradingViewChart({
   const [loadingCandles, setLoadingCandles] = useState(false);
   const [candleProvider, setCandleProvider] = useState<string>('');
 
-  // Interactive level drag & lock state
+  // Interactive level drag & independent lock state for SL/TP and Entry
   const [levelsLocked, setLevelsLocked] = useState(false);
+  const [entryDragMode, setEntryDragMode] = useState<EntryDragMode>('fixed-distance');
   const [hoveredTarget, setHoveredTarget] = useState<DragTarget | null>(null);
   const [draggingTarget, setDraggingTarget] = useState<DragTarget | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
@@ -147,16 +152,22 @@ export function TradingViewChart({
   const tvWidgetContainerRef = useRef<HTMLDivElement>(null);
 
   // Latest values stored in refs for pointer handlers without re-mounting chart
+  const entryLevelRef = useRef<number | null>(entryLevel);
   const slLevelRef = useRef<number | null>(stopLossLevel);
   const tpLevelRef = useRef<number | null>(takeProfitLevel);
   const lockedRef = useRef<boolean>(levelsLocked);
+  const entryModeRef = useRef<EntryDragMode>(entryDragMode);
   const draggingRef = useRef<DragTarget | null>(null);
+  const onDragEntryRef = useRef(onDragEntry);
   const onDragSlRef = useRef(onDragStopLoss);
   const onDragTpRef = useRef(onDragTakeProfit);
 
+  entryLevelRef.current = entryLevel;
   slLevelRef.current = stopLossLevel;
   tpLevelRef.current = takeProfitLevel;
   lockedRef.current = levelsLocked;
+  entryModeRef.current = entryDragMode;
+  onDragEntryRef.current = onDragEntry;
   onDragSlRef.current = onDragStopLoss;
   onDragTpRef.current = onDragTakeProfit;
 
@@ -366,14 +377,20 @@ export function TradingViewChart({
       }
     };
 
+    const entryActive = draggingTarget === 'entry' || hoveredTarget === 'entry';
     const slActive = draggingTarget === 'sl' || hoveredTarget === 'sl';
     const tpActive = draggingTarget === 'tp' || hoveredTarget === 'tp';
 
     syncLine(entryLineRef, entryLevel, {
-      color: '#9F84F2',
-      lineWidth: 2,
+      color: entryActive ? '#C1ACFF' : '#9F84F2',
+      lineWidth: entryActive ? 3 : 2,
       lineStyle: LineStyle.Dashed,
-      title: 'ENTRY',
+      title:
+        entryDragMode === 'locked'
+          ? 'ENTRY 🔒'
+          : entryDragMode === 'within-bounds'
+            ? 'ENTRY ↕'
+            : 'ENTRY',
     });
 
     syncLine(slLineRef, stopLossLevel, {
@@ -403,17 +420,17 @@ export function TradingViewChart({
     hoveredTarget,
     draggingTarget,
     levelsLocked,
+    entryDragMode,
     candles,
     chartEngine,
   ]);
 
-  // 6. Interactive pointer hit-testing & 60fps dragging for SL and TP lines
+  // 6. Interactive pointer hit-testing & 60fps dragging for Entry, SL, and TP lines
   useEffect(() => {
     const container = lwContainerRef.current;
     if (!container || chartEngine !== 'levels' || collapsed) return;
 
     const hitTestTarget = (clientX: number, clientY: number): DragTarget | null => {
-      if (lockedRef.current) return null;
       const series = seriesRef.current;
       if (!series) return null;
 
@@ -426,16 +443,28 @@ export function TradingViewChart({
         return null;
       }
 
+      const entryPrice = entryLevelRef.current;
       const slPrice = slLevelRef.current;
       const tpPrice = tpLevelRef.current;
-      const slY = slPrice !== null ? series.priceToCoordinate(slPrice) : null;
-      const tpY = tpPrice !== null ? series.priceToCoordinate(tpPrice) : null;
 
-      const slDist = slY !== null ? Math.abs(y - slY) : Infinity;
-      const tpDist = tpY !== null ? Math.abs(y - tpY) : Infinity;
+      const candidates: Array<{ target: DragTarget; dist: number }> = [];
+      if (entryModeRef.current !== 'locked' && entryPrice !== null) {
+        const yCoord = series.priceToCoordinate(entryPrice);
+        if (yCoord !== null) candidates.push({ target: 'entry', dist: Math.abs(y - yCoord) });
+      }
+      if (!lockedRef.current && slPrice !== null) {
+        const yCoord = series.priceToCoordinate(slPrice);
+        if (yCoord !== null) candidates.push({ target: 'sl', dist: Math.abs(y - yCoord) });
+      }
+      if (!lockedRef.current && tpPrice !== null) {
+        const yCoord = series.priceToCoordinate(tpPrice);
+        if (yCoord !== null) candidates.push({ target: 'tp', dist: Math.abs(y - yCoord) });
+      }
 
-      if (slDist <= HIT_RADIUS_PX && slDist <= tpDist) return 'sl';
-      if (tpDist <= HIT_RADIUS_PX) return 'tp';
+      candidates.sort((a, b) => a.dist - b.dist);
+      if (candidates.length > 0 && candidates[0].dist <= HIT_RADIUS_PX) {
+        return candidates[0].target;
+      }
       return null;
     };
 
@@ -455,7 +484,12 @@ export function TradingViewChart({
         const clampedY = Math.max(4, Math.min(rect.height - 30, e.clientY - rect.top));
         const price = series.coordinateToPrice(clampedY);
         if (price !== null && Number.isFinite(price) && price > 0) {
-          if (draggingRef.current === 'sl') {
+          if (draggingRef.current === 'entry') {
+            const activeEntryMode = entryModeRef.current;
+            if (activeEntryMode !== 'locked') {
+              onDragEntryRef.current(Number(price), activeEntryMode);
+            }
+          } else if (draggingRef.current === 'sl') {
             onDragSlRef.current(Number(price));
           } else {
             onDragTpRef.current(Number(price));
@@ -474,7 +508,7 @@ export function TradingViewChart({
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 || lockedRef.current) return;
+      if (e.button !== 0) return;
       const hit = hitTestTarget(e.clientX, e.clientY);
       if (!hit) return;
 
@@ -509,7 +543,7 @@ export function TradingViewChart({
     };
 
     const onMouseDownCapture = (e: MouseEvent) => {
-      if (e.button !== 0 || lockedRef.current) return;
+      if (e.button !== 0) return;
       if (draggingRef.current || hitTestTarget(e.clientX, e.clientY)) {
         e.preventDefault();
         e.stopPropagation();
@@ -540,15 +574,21 @@ export function TradingViewChart({
     };
   }, [instrument.id, timeframe, chartEngine, collapsed]);
 
-  // Clear hover/drag state cleanly if user locks levels
+  // Clear hover/drag state cleanly if user locks the active target
   useEffect(() => {
-    if (levelsLocked) {
+    if (
+      (levelsLocked && (draggingRef.current === 'sl' || draggingRef.current === 'tp')) ||
+      (entryDragMode === 'locked' && draggingRef.current === 'entry')
+    ) {
       draggingRef.current = null;
       setDraggingTarget(null);
       setHoveredTarget(null);
       chartApiRef.current?.applyOptions({ handleScroll: true, handleScale: true });
+    } else if (levelsLocked && entryDragMode === 'locked') {
+      setHoveredTarget(null);
+      chartApiRef.current?.applyOptions({ handleScroll: true, handleScale: true });
     }
-  }, [levelsLocked]);
+  }, [levelsLocked, entryDragMode]);
 
   // 7. Full TradingView Advanced Chart embed widget (FXCM / FOREXCOM + drawing tools + local timezone)
   useEffect(() => {
@@ -604,8 +644,8 @@ export function TradingViewChart({
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!rect) return;
 
-    const menuWidth = 248;
-    const menuHeight = 136;
+    const menuWidth = 284;
+    const menuHeight = 276;
     const rawX = e.clientX - rect.left;
     const rawY = e.clientY - rect.top;
     const x = Math.max(8, Math.min(rect.width - menuWidth - 8, rawX));
@@ -647,7 +687,11 @@ export function TradingViewChart({
         : 'bg-[#7D729B]';
 
   const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(instrument.tradingViewSymbol)}`;
-  const isNsCursor = !levelsLocked && (hoveredTarget !== null || draggingTarget !== null);
+  const activeTarget = draggingTarget ?? hoveredTarget;
+  const isNsCursor =
+    activeTarget === 'entry'
+      ? entryDragMode !== 'locked'
+      : activeTarget !== null && !levelsLocked;
 
   return (
     <section
@@ -848,30 +892,42 @@ export function TradingViewChart({
                   {candleProvider || 'Market Feed'}
                 </span>
 
-                {(hoveredTarget || draggingTarget) && !levelsLocked && (
+                {activeTarget && isNsCursor && (
                   <span className="inline-flex items-center gap-1 rounded-md border border-[#44356B] bg-[#1B1530]/92 px-2 py-0.5 text-[10px] font-medium text-[#E5DEF8] shadow-sm">
                     <MoveVertical className="h-3 w-3 text-[#A58BF2]" />
                     <span>
-                      {(draggingTarget ?? hoveredTarget) === 'sl'
-                        ? locale === 'ru'
-                          ? 'Перетащите Stop-Loss'
-                          : 'Drag Stop-Loss'
-                        : locale === 'ru'
-                          ? 'Перетащите Take Profit'
-                          : 'Drag Take Profit'}
+                      {activeTarget === 'entry'
+                        ? entryDragMode === 'within-bounds'
+                          ? locale === 'ru'
+                            ? 'Entry · внутри SL и TP'
+                            : 'Entry · between SL & TP'
+                          : locale === 'ru'
+                            ? 'Entry · с фиксир. SL и TP'
+                            : 'Entry · fixed SL & TP distance'
+                        : activeTarget === 'sl'
+                          ? locale === 'ru'
+                            ? 'Перетащите Stop-Loss'
+                            : 'Drag Stop-Loss'
+                          : locale === 'ru'
+                            ? 'Перетащите Take Profit'
+                            : 'Drag Take Profit'}
                     </span>
                   </span>
                 )}
               </div>
 
-              {/* Custom Right-Click Context Menu for Locking / Free Movement */}
+              {/* Custom Right-Click Context Menu: SL/TP lock + 3 Entry movement modes */}
               {contextMenu && (
                 <div
                   role="menu"
                   onMouseDown={(e) => e.stopPropagation()}
                   style={{ left: contextMenu.x, top: contextMenu.y }}
-                  className="absolute z-30 w-[248px] overflow-hidden rounded-[12px] border border-[#382C58] bg-[#181328]/96 p-1.5 text-xs text-[#E4DDF7] shadow-[0_16px_40px_rgba(4,2,10,0.85)] backdrop-blur-md"
+                  className="absolute z-30 w-[284px] overflow-hidden rounded-[12px] border border-[#382C58] bg-[#181328]/97 p-1.5 text-xs text-[#E4DDF7] shadow-[0_18px_46px_rgba(4,2,10,0.88)] backdrop-blur-md"
                 >
+                  <div className="px-2.5 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#7F739F]">
+                    {locale === 'ru' ? 'Стоп-лосс и Тейк-профит' : 'Stop-Loss & Take Profit'}
+                  </div>
+
                   <button
                     type="button"
                     role="menuitemradio"
@@ -880,17 +936,17 @@ export function TradingViewChart({
                       setLevelsLocked(false);
                       setContextMenu(null);
                     }}
-                    className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#261E40]"
+                    className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-[#261E40]"
                   >
                     <span className="flex items-center gap-2">
-                      <Unlock className="h-3.5 w-3.5 text-[#A48BF2]" />
+                      <Unlock className="h-3.5 w-3.5 shrink-0 text-[#A48BF2]" />
                       <span>
                         {locale === 'ru'
                           ? 'Свободное перемещение SL / TP'
                           : 'Free movement (SL / TP)'}
                       </span>
                     </span>
-                    {!levelsLocked && <Check className="h-3.5 w-3.5 text-[#34C38F]" />}
+                    {!levelsLocked && <Check className="h-3.5 w-3.5 shrink-0 text-[#34C38F]" />}
                   </button>
 
                   <button
@@ -901,28 +957,99 @@ export function TradingViewChart({
                       setLevelsLocked(true);
                       setContextMenu(null);
                     }}
-                    className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-[#261E40]"
+                    className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-[#261E40]"
                   >
                     <span className="flex items-center gap-2">
-                      <Lock className="h-3.5 w-3.5 text-[#E5B869]" />
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-[#E5B869]" />
                       <span>
-                        {locale === 'ru'
-                          ? 'Зафиксировать уровни'
-                          : 'Lock SL / TP levels'}
+                        {locale === 'ru' ? 'Зафиксировать SL / TP' : 'Lock SL / TP'}
                       </span>
                     </span>
-                    {levelsLocked && <Check className="h-3.5 w-3.5 text-[#34C38F]" />}
+                    {levelsLocked && <Check className="h-3.5 w-3.5 shrink-0 text-[#34C38F]" />}
                   </button>
 
-                  <div className="my-1 border-t border-[#2A2242]" />
+                  <div className="my-1.5 border-t border-[#2A2242]" />
+
+                  <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#7F739F]">
+                    {locale === 'ru' ? 'Точка входа (Entry)' : 'Entry Level'}
+                  </div>
+
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={entryDragMode === 'locked'}
+                    onClick={() => {
+                      setEntryDragMode('locked');
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-[#261E40]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-[#E5B869]" />
+                      <span>
+                        {locale === 'ru' ? 'Зафиксировать Entry' : 'Lock Entry'}
+                      </span>
+                    </span>
+                    {entryDragMode === 'locked' && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#34C38F]" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={entryDragMode === 'fixed-distance'}
+                    onClick={() => {
+                      setEntryDragMode('fixed-distance');
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-[#261E40]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Link2 className="h-3.5 w-3.5 shrink-0 text-[#A48BF2]" />
+                      <span>
+                        {locale === 'ru'
+                          ? 'С фиксир. расстоянием SL / TP'
+                          : 'Fixed distance to SL & TP'}
+                      </span>
+                    </span>
+                    {entryDragMode === 'fixed-distance' && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#34C38F]" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={entryDragMode === 'within-bounds'}
+                    onClick={() => {
+                      setEntryDragMode('within-bounds');
+                      setContextMenu(null);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-[#261E40]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#66D2A9]" />
+                      <span>
+                        {locale === 'ru'
+                          ? 'Внутри выставленных SL и TP'
+                          : 'Slide between fixed SL & TP'}
+                      </span>
+                    </span>
+                    {entryDragMode === 'within-bounds' && (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[#34C38F]" />
+                    )}
+                  </button>
+
+                  <div className="my-1.5 border-t border-[#2A2242]" />
 
                   <button
                     type="button"
                     role="menuitem"
                     onClick={handleResetChartScale}
-                    className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-2 text-left text-[#B8AED4] transition-colors hover:bg-[#261E40] hover:text-[#F3F0FA]"
+                    className="flex w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[#B8AED4] transition-colors hover:bg-[#261E40] hover:text-[#F3F0FA]"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                     <span>
                       {locale === 'ru' ? 'Сбросить масштаб графика' : 'Reset chart view'}
                     </span>

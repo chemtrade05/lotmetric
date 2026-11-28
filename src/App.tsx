@@ -28,6 +28,7 @@ import {
 } from './services/quotes';
 import type {
   CalculationInput,
+  EntryDragMode,
   Instrument,
   LiveQuote,
   Locale,
@@ -607,6 +608,18 @@ export function App() {
             ),
           };
         }
+        if (
+          nextMode === 'rr' &&
+          result.valid &&
+          result.takeProfit.valid &&
+          result.takeProfit.rrRatio !== null
+        ) {
+          return {
+            ...prev,
+            takeProfitMode: 'rr',
+            takeProfitRR: formatCompactDecimal(Math.max(0.01, result.takeProfit.rrRatio), 2),
+          };
+        }
         return { ...prev, takeProfitMode: nextMode };
       });
     },
@@ -752,7 +765,139 @@ export function App() {
     );
   }, []);
 
-  // Interactive chart dragging: sync SL level changes directly to calculator + live R:R
+  // Interactive chart dragging for Entry supporting 2 active movement modes:
+  // - 'fixed-distance': moves Entry + SL + TP rigidly together (distances, lots & R:R stay invariant)
+  // - 'within-bounds': slides Entry strictly between fixed SL & TP (recalculates stop pips, lots, units & R:R)
+  const handleDragEntry = useCallback(
+    (rawPrice: number, mode: Exclude<EntryDragMode, 'locked'>) => {
+      if (!Number.isFinite(rawPrice) || rawPrice <= 0) return;
+      manualEntryRef.current = true;
+
+      setInput((prev) => {
+        const oldEntryDec = parseNumericInput(prev.entryPrice);
+        if (!oldEntryDec || oldEntryDec.lte(0)) {
+          return {
+            ...prev,
+            entryPrice: formatPriceString(rawPrice, instrument.priceDecimals),
+          };
+        }
+
+        const currentCalc = calculatePositionSize(prev);
+        const dir: TradeDirection = currentCalc.valid ? currentCalc.direction : prev.direction;
+        const pipDec = parseNumericInput(prev.pipSize) ?? new Decimal(instrument.pipSize);
+        const minTick = new Decimal(1).div(new Decimal(10).pow(instrument.priceDecimals));
+        const minStep = pipDec.gt(0) ? pipDec : minTick;
+
+        // Current effective SL & TP prices on chart
+        let currentSlDec: Decimal | null = null;
+        if (prev.stopLossMode === 'price') {
+          const parsed = parseNumericInput(prev.stopLossPrice);
+          if (parsed && parsed.gt(0)) currentSlDec = parsed;
+        } else {
+          const slPipsDec = parseNumericInput(prev.stopLossPips);
+          if (slPipsDec && slPipsDec.gt(0)) {
+            const dist = slPipsDec.mul(pipDec);
+            const candidate = dir === 'long' ? oldEntryDec.minus(dist) : oldEntryDec.plus(dist);
+            if (candidate.gt(0)) currentSlDec = candidate;
+          }
+        }
+
+        let currentTpDec: Decimal | null = null;
+        if (prev.takeProfitEnabled) {
+          if (currentCalc.valid && currentCalc.takeProfit.targetPrice !== null) {
+            currentTpDec = new Decimal(currentCalc.takeProfit.targetPrice);
+          } else {
+            const parsed = parseNumericInput(prev.takeProfitPrice);
+            if (parsed && parsed.gt(0)) currentTpDec = parsed;
+          }
+        }
+
+        // MODE 3: Move Entry strictly inside fixed SL and TP levels (SL & TP do not move)
+        if (mode === 'within-bounds') {
+          let nextEntryDec = new Decimal(rawPrice);
+
+          if (currentSlDec && currentTpDec) {
+            const lowBound = Decimal.min(currentSlDec, currentTpDec).plus(minStep);
+            const highBound = Decimal.max(currentSlDec, currentTpDec).minus(minStep);
+            if (lowBound.gt(highBound)) return prev;
+            nextEntryDec = Decimal.min(Decimal.max(nextEntryDec, lowBound), highBound);
+          } else if (currentSlDec) {
+            if (dir === 'long') {
+              nextEntryDec = Decimal.max(nextEntryDec, currentSlDec.plus(minStep));
+            } else {
+              const upper = currentSlDec.minus(minStep);
+              if (upper.lte(0)) return prev;
+              nextEntryDec = Decimal.min(nextEntryDec, upper);
+            }
+          }
+
+          if (nextEntryDec.lte(0)) return prev;
+
+          const nextEntryStr = formatPriceString(nextEntryDec.toNumber(), instrument.priceDecimals);
+          const nextSlStr = currentSlDec
+            ? formatPriceString(currentSlDec.toNumber(), instrument.priceDecimals)
+            : prev.stopLossPrice;
+          const nextSlDist = currentSlDec ? nextEntryDec.minus(currentSlDec).abs() : null;
+          const nextSlPips =
+            nextSlDist && pipDec.gt(0)
+              ? formatCompactDecimal(nextSlDist.div(pipDec).toNumber(), 1)
+              : prev.stopLossPips;
+
+          let nextTpStr = prev.takeProfitPrice;
+          let nextTpRR = prev.takeProfitRR;
+          if (prev.takeProfitEnabled && currentTpDec && nextSlDist && nextSlDist.gt(0)) {
+            const nextTpDist = currentTpDec.minus(nextEntryDec).abs();
+            const computedRR = Math.max(0.01, nextTpDist.div(nextSlDist).toNumber());
+            nextTpStr = formatPriceString(currentTpDec.toNumber(), instrument.priceDecimals);
+            nextTpRR = formatCompactDecimal(computedRR, 2);
+          }
+
+          // Preserve takeProfitMode (rr or price) while syncing both R:R and TP price cleanly
+          return {
+            ...prev,
+            entryPrice: nextEntryStr,
+            stopLossPrice: nextSlStr,
+            stopLossPips: nextSlPips,
+            takeProfitPrice: nextTpStr,
+            takeProfitRR: nextTpRR,
+          };
+        }
+
+        // MODE 2: Fixed distance from Entry to SL and TP (rigid bracket translation; R:R invariant)
+        const slOffset = currentSlDec ? currentSlDec.minus(oldEntryDec) : null;
+        const tpOffset = currentTpDec ? currentTpDec.minus(oldEntryDec) : null;
+
+        let minAllowedEntry = minTick;
+        if (slOffset && slOffset.lt(0)) {
+          minAllowedEntry = Decimal.max(minAllowedEntry, slOffset.abs().plus(minTick));
+        }
+        if (tpOffset && tpOffset.lt(0)) {
+          minAllowedEntry = Decimal.max(minAllowedEntry, tpOffset.abs().plus(minTick));
+        }
+
+        const nextEntryDec = Decimal.max(new Decimal(rawPrice), minAllowedEntry);
+        const nextEntryStr = formatPriceString(nextEntryDec.toNumber(), instrument.priceDecimals);
+
+        const nextSlStr = slOffset
+          ? formatPriceString(nextEntryDec.plus(slOffset).toNumber(), instrument.priceDecimals)
+          : prev.stopLossPrice;
+
+        const nextTpStr = tpOffset
+          ? formatPriceString(nextEntryDec.plus(tpOffset).toNumber(), instrument.priceDecimals)
+          : prev.takeProfitPrice;
+
+        return {
+          ...prev,
+          entryPrice: nextEntryStr,
+          stopLossPrice: nextSlStr,
+          takeProfitPrice: nextTpStr,
+        };
+      });
+    },
+    [instrument.pipSize, instrument.priceDecimals],
+  );
+
+  // Interactive chart dragging: sync SL while preserving current takeProfitMode (R:R or TP Price)
   const handleDragStopLoss = useCallback(
     (rawPrice: number) => {
       if (!Number.isFinite(rawPrice) || rawPrice <= 0) return;
@@ -784,34 +929,37 @@ export function App() {
             ? formatCompactDecimal(entryDec.minus(nextSlDec).abs().div(pipDec).toNumber(), 1)
             : prev.stopLossPips;
 
-        // Preserve existing TP chart level when dragging SL so R:R recalculates dynamically!
-        let nextTpMode = prev.takeProfitMode;
+        // Keep TP pinned at its current chart level and dynamically update BOTH takeProfitRR & takeProfitPrice
+        // WITHOUT switching prev.takeProfitMode!
         let nextTpPrice = prev.takeProfitPrice;
+        let nextTpRR = prev.takeProfitRR;
 
         if (prev.takeProfitEnabled && entryDec && entryDec.gt(0)) {
           const currentCalc = calculatePositionSize(prev);
           const currentTpPrice = currentCalc.valid ? currentCalc.takeProfit.targetPrice : null;
+          const newSlDist = entryDec.minus(nextSlDec).abs();
 
-          if (currentTpPrice !== null && Number.isFinite(currentTpPrice)) {
+          if (currentTpPrice !== null && Number.isFinite(currentTpPrice) && newSlDist.gt(0)) {
             const tpOnProfitSide =
               nextDirection === 'long'
                 ? currentTpPrice > entryDec.toNumber()
                 : currentTpPrice < entryDec.toNumber();
 
             if (tpOnProfitSide) {
-              nextTpMode = 'price';
+              const tpDist = new Decimal(currentTpPrice).minus(entryDec).abs();
+              const computedRR = Math.max(0.01, tpDist.div(newSlDist).toNumber());
               nextTpPrice = formatPriceString(currentTpPrice, instrument.priceDecimals);
+              nextTpRR = formatCompactDecimal(computedRR, 2);
             } else {
-              // If user dragged SL across Entry flipping direction, mirror TP cleanly to valid side
+              // If SL crossed Entry flipping Long <-> Short, mirror TP cleanly onto the new profit side
               const rrFallback = parseNumericInput(prev.takeProfitRR) ?? new Decimal(2);
-              const slDist = entryDec.minus(nextSlDec).abs();
               const mirroredTp =
                 nextDirection === 'long'
-                  ? entryDec.plus(slDist.mul(rrFallback))
-                  : entryDec.minus(slDist.mul(rrFallback));
+                  ? entryDec.plus(newSlDist.mul(rrFallback))
+                  : entryDec.minus(newSlDist.mul(rrFallback));
               if (mirroredTp.gt(0)) {
-                nextTpMode = 'price';
                 nextTpPrice = formatPriceString(mirroredTp.toNumber(), instrument.priceDecimals);
+                nextTpRR = formatCompactDecimal(Math.max(0.01, rrFallback.toNumber()), 2);
               }
             }
           }
@@ -822,15 +970,15 @@ export function App() {
           direction: nextDirection,
           stopLossPrice: nextSlStr,
           stopLossPips: nextSlPips,
-          takeProfitMode: nextTpMode,
           takeProfitPrice: nextTpPrice,
+          takeProfitRR: nextTpRR,
         };
       });
     },
     [instrument.pipSize, instrument.priceDecimals],
   );
 
-  // Interactive chart dragging: sync TP level changes directly to calculator + live R:R
+  // Interactive chart dragging: sync TP while preserving current takeProfitMode (R:R or TP Price)
   const handleDragTakeProfit = useCallback(
     (rawPrice: number) => {
       if (!Number.isFinite(rawPrice) || rawPrice <= 0) return;
@@ -842,7 +990,8 @@ export function App() {
           ? pipDec
           : new Decimal(1).div(new Decimal(10).pow(instrument.priceDecimals));
 
-        let dir: TradeDirection = prev.direction;
+        const currentCalc = calculatePositionSize(prev);
+        let dir: TradeDirection = currentCalc.valid ? currentCalc.direction : prev.direction;
         if (prev.stopLossMode === 'price' && entryDec) {
           const slDec = parseNumericInput(prev.stopLossPrice);
           if (slDec && !slDec.eq(entryDec)) {
@@ -860,11 +1009,22 @@ export function App() {
         }
         if (nextTpDec.lte(0)) return prev;
 
+        // Compute synced R:R from current stop distance so BOTH takeProfitRR and takeProfitPrice stay in sync
+        let nextTpRR = prev.takeProfitRR;
+        if (entryDec && entryDec.gt(0) && currentCalc.valid && currentCalc.stopLossDistance > 0) {
+          const tpDist = nextTpDec.minus(entryDec).abs();
+          const computedRR = Math.max(
+            0.01,
+            tpDist.div(new Decimal(currentCalc.stopLossDistance)).toNumber(),
+          );
+          nextTpRR = formatCompactDecimal(computedRR, 2);
+        }
+
         return {
           ...prev,
           takeProfitEnabled: true,
-          takeProfitMode: 'price',
           takeProfitPrice: formatPriceString(nextTpDec.toNumber(), instrument.priceDecimals),
+          takeProfitRR: nextTpRR,
         };
       });
     },
@@ -925,6 +1085,7 @@ export function App() {
                     stopLossLevel={chartLevels.stopLossLevel}
                     takeProfitLevel={chartLevels.takeProfitLevel}
                     rrLabel={chartLevels.rrLabel}
+                    onDragEntry={handleDragEntry}
                     onDragStopLoss={handleDragStopLoss}
                     onDragTakeProfit={handleDragTakeProfit}
                     locale={locale}

@@ -633,14 +633,31 @@ export function CalculatorPanel({
                   >
                     {t.form.tpPriceLabel}
                   </label>
-                  <input
-                    id="input-tp-price"
-                    type="text"
-                    inputMode="decimal"
-                    value={input.takeProfitPrice}
-                    onChange={(e) => onUpdateField('takeProfitPrice', e.target.value)}
-                    className={`${INPUT_CLASS} h-[40px]`}
-                  />
+                  <div className="relative">
+                    <input
+                      id="input-tp-price"
+                      type="text"
+                      inputMode="decimal"
+                      value={input.takeProfitPrice}
+                      onChange={(e) => onUpdateField('takeProfitPrice', e.target.value)}
+                      className={`${INPUT_CLASS} h-[40px] pr-28`}
+                    />
+                    {result.valid && result.takeProfit.enabled && (
+                      result.takeProfit.valid && result.takeProfit.rrRatio !== null ? (
+                        <span
+                          aria-label="Take Profit Risk/Reward"
+                          className="pointer-events-none absolute top-1/2 right-2.5 inline-flex -translate-y-1/2 items-center gap-1 rounded-[6px] border border-[#1E4739] bg-[#102922] px-2 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap text-[#34C38F] tabular-nums"
+                        >
+                          <span className="text-[10px] font-semibold text-[#6AC7A2]">R:R</span>
+                          <span>1:{formatNumber(result.takeProfit.rrRatio, locale, 1, 2)}</span>
+                        </span>
+                      ) : (
+                        <span className="pointer-events-none absolute top-1/2 right-2.5 inline-flex -translate-y-1/2 items-center rounded-[6px] border border-[#5D2938] bg-[#25121B] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#F09EA9]">
+                          R:R —
+                        </span>
+                      )
+                    )}
+                  </div>
                 </div>
               )}
             </div>

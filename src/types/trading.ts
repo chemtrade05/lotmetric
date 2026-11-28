@@ -10,6 +10,8 @@ export type TradeDirection = 'long' | 'short';
 
 export type TakeProfitMode = 'rr' | 'price';
 
+export type EntryDragMode = 'locked' | 'fixed-distance' | 'within-bounds';
+
 export type ConversionConvention = 'quote-to-account' | 'account-to-quote';
 
 export type QuoteSource = 'binance' | 'gold-api' | 'yahoo' | 'fx-matrix';
