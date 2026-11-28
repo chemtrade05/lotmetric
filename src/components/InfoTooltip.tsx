@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
 
 interface InfoTooltipProps {
@@ -6,12 +6,65 @@ interface InfoTooltipProps {
   label?: string;
 }
 
+interface PopoverGeometry {
+  width: number;
+  left: number;
+  placement: 'top' | 'bottom';
+}
+
 export function InfoTooltip({ text, label = 'Info' }: InfoTooltipProps) {
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
+  const [geom, setGeom] = useState<PopoverGeometry>({
+    width: 272,
+    left: 0,
+    placement: 'top',
+  });
+
   const rootRef = useRef<HTMLSpanElement>(null);
+  const tooltipRef = useRef<HTMLSpanElement>(null);
 
   const open = hovered || pinned;
+
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    const recompute = () => {
+      const root = rootRef.current;
+      if (!root) return;
+
+      const triggerRect = root.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const headerEl = document.querySelector('[data-app-header="true"]');
+      const headerBottom = headerEl ? headerEl.getBoundingClientRect().bottom : 64;
+
+      const margin = 12;
+      const boxWidth = Math.min(288, Math.max(200, vw - margin * 2));
+
+      // Center over trigger and strictly clamp inside viewport horizontal bounds
+      const idealLeft = triggerRect.left + triggerRect.width / 2 - boxWidth / 2;
+      const clampedLeft = Math.max(margin, Math.min(vw - boxWidth - margin, idealLeft));
+      const relativeLeft = clampedLeft - triggerRect.left;
+
+      const measuredHeight = tooltipRef.current?.offsetHeight || 110;
+      const spaceAbove = triggerRect.top - headerBottom - 10;
+      const spaceBelow = vh - triggerRect.bottom - 10;
+
+      // Prefer opening above when there is room below the sticky header;
+      // flip below when trigger is already right under the sticky header.
+      const placement: 'top' | 'bottom' =
+        spaceAbove >= measuredHeight || spaceAbove >= spaceBelow ? 'top' : 'bottom';
+
+      setGeom({ width: boxWidth, left: relativeLeft, placement });
+    };
+
+    recompute();
+    window.addEventListener('resize', recompute);
+    return () => {
+      window.removeEventListener('resize', recompute);
+    };
+  }, [open, text]);
 
   useEffect(() => {
     if (!pinned) return;
@@ -60,8 +113,12 @@ export function InfoTooltip({ text, label = 'Info' }: InfoTooltipProps) {
 
       {open && (
         <span
+          ref={tooltipRef}
           role="tooltip"
-          className="absolute bottom-full left-0 z-[90] mb-2 w-64 rounded-[10px] border border-[#3A2E5A] bg-[#1C172D] p-3 text-left text-xs font-normal leading-relaxed text-[#DBD4EE] shadow-[0_12px_32px_rgba(4,2,10,0.8)] sm:left-1/2 sm:w-72 sm:-translate-x-1/2"
+          style={{ width: `${geom.width}px`, left: `${geom.left}px` }}
+          className={`pointer-events-none absolute z-20 block whitespace-normal break-words rounded-[10px] border border-[#3A2E5A] bg-[#1C172D] p-3 text-left font-sans text-xs font-normal tracking-normal normal-case leading-relaxed text-[#DBD4EE] shadow-[0_12px_32px_rgba(4,2,10,0.82)] ${
+            geom.placement === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
+          }`}
         >
           {text}
         </span>

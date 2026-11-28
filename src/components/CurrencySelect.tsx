@@ -76,7 +76,7 @@ export function CurrencySelect({ value, onChange, locale, t }: CurrencySelectPro
       </button>
 
       {open && (
-        <div className="absolute right-0 left-0 z-40 mt-1.5 overflow-hidden rounded-[12px] border border-[#352A52] bg-[#161224] shadow-[0_18px_48px_rgba(4,2,10,0.82)]">
+        <div className="absolute right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-[12px] border border-[#352A52] bg-[#161224] shadow-[0_18px_48px_rgba(4,2,10,0.82)]">
           <div className="flex items-center gap-2 border-b border-[#251E3A] px-3 py-2.5">
             <Search className="h-3.5 w-3.5 text-[#877AA8]" />
             <input
