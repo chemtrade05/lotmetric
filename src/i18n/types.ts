@@ -1,0 +1,174 @@
+import type { MarketCategory, ValidationErrorCode } from '../types/trading';
+
+export interface GuideExampleItem {
+  id: string;
+  tag: string;
+  title: string;
+  subtitle: string;
+  instrumentId: string;
+  accountCurrency: string;
+  accountBalance: string;
+  riskMode: 'percent' | 'money';
+  riskValue: string;
+  stopLossMode: 'pips' | 'price';
+  stopLossPips: string;
+  entryPrice: string;
+  stopLossPrice: string;
+  contractSize: string;
+  conversionRate?: string;
+  conversionConvention?: 'quote-to-account' | 'account-to-quote';
+  takeProfitEnabled: boolean;
+  takeProfitRR: string;
+  summaryResult: string;
+  explanation: string;
+}
+
+export interface TranslationDictionary {
+  meta: {
+    title: string;
+    description: string;
+  };
+  nav: {
+    calculator: string;
+    guide: string;
+    searchHint: string;
+    selectSymbol: string;
+  };
+  categories: Record<MarketCategory | 'all' | 'favorites' | 'recent', string>;
+  quoteStatus: {
+    live: string;
+    cached: string;
+    fallback: string;
+    refresh: string;
+    manualOverride: string;
+    syncLivePrice: string;
+  };
+  form: {
+    heading: string;
+    subtitle: string;
+    instrument: string;
+    instrumentTooltip: string;
+    accountCurrency: string;
+    accountCurrencyTooltip: string;
+    stopLossModeLabel: string;
+    modePips: string;
+    modePrice: string;
+    directionLabel: string;
+    long: string;
+    short: string;
+    autoDetected: string;
+    stopLossPips: string;
+    stopLossPipsTooltip: string;
+    pipSize: string;
+    pipSizeTooltip: string;
+    entryPrice: string;
+    entryPriceTooltip: string;
+    entryPriceOptionalHint: string;
+    stopLossPrice: string;
+    stopLossPriceTooltip: string;
+    derivedStopPips: string;
+    conversionRate: string;
+    conversionRateTooltip: string;
+    flipConvention: string;
+    accountBalance: string;
+    accountBalanceTooltip: string;
+    riskLabel: string;
+    riskTooltip: string;
+    riskPercent: string;
+    riskMoney: string;
+    contractSize: string;
+    contractSizeTooltip: string;
+    contractPresetsLabel: string;
+    takeProfitSection: string;
+    takeProfitTooltip: string;
+    tpModeRR: string;
+    tpModePrice: string;
+    tpRRLabel: string;
+    tpPriceLabel: string;
+    tpWrongSideError: string;
+    tpInvalidError: string;
+  };
+  errors: Record<ValidationErrorCode, string>;
+  results: {
+    lotsLabel: string;
+    lotsTooltip: string;
+    miniShort: string;
+    microShort: string;
+    unitsLabel: string;
+    unitsTooltip: string;
+    riskMoneyLabel: string;
+    riskPercentLabel: string;
+    pipValuePosition: string;
+    pipValueLot: string;
+    notionalValue: string;
+    stopDistance: string;
+    pipsUnit: string;
+    tpSummaryTitle: string;
+    targetPrice: string;
+    potentialProfit: string;
+    rrLadderTitle: string;
+    copySummary: string;
+    copied: string;
+    shareLink: string;
+    linkCopied: string;
+    reset: string;
+  };
+  chart: {
+    title: string;
+    liveChart: string;
+    openExternal: string;
+    expand: string;
+    collapse: string;
+  };
+  modal: {
+    searchPlaceholder: string;
+    noResults: string;
+    contractLabel: string;
+    pipLabel: string;
+    keyboardHint: string;
+    currencyPlaceholder: string;
+    allCurrencies: string;
+    fiatCurrencies: string;
+    cryptoCurrencies: string;
+  };
+  guide: {
+    title: string;
+    lead: string;
+    quickStartTitle: string;
+    quickStartSteps: Array<{ step: string; title: string; body: string }>;
+    examplesTitle: string;
+    examplesSubtitle: string;
+    loadExampleBtn: string;
+    examples: GuideExampleItem[];
+    glossaryTitle: string;
+    glossaryItems: Array<{ term: string; badge: string; body: string }>;
+    formulasTitle: string;
+    formulasSubtitle: string;
+    formulas: Array<{ name: string; expr: string; note: string }>;
+  };
+  monetization: {
+    adLabel: string;
+    adSlotLeaderboardTitle: string;
+    adSlotLeaderboardDesc: string;
+    adSlotCompanionTitle: string;
+    adSlotCompanionDesc: string;
+    brokersTitle: string;
+    brokersSubtitle: string;
+    sponsoredBadge: string;
+    spreadLabel: string;
+    minLotLabel: string;
+    leverageLabel: string;
+    platformsLabel: string;
+    openSpecs: string;
+  };
+  footer: {
+    tagline: string;
+    disclaimerBtn: string;
+    privacyBtn: string;
+    disclaimerTitle: string;
+    disclaimerBody: string[];
+    privacyTitle: string;
+    privacyBody: string[];
+    close: string;
+  };
+}

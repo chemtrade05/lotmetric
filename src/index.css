@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-obsidian: #0b0912;
+  --color-plum-surface: #14111f;
+  --color-plum-elevated: #1b162a;
+  --color-plum-well: #0e0c17;
+  --color-plum-tray: #100d1a;
+  --color-plum-border: #27203a;
+  --color-plum-border-strong: #3c315a;
+  --color-amethyst: #8b6ce8;
+  --color-amethyst-hover: #9f84f2;
+  --color-ink-primary: #f3f0fa;
+  --color-ink-secondary: #a69cc2;
+  --color-ink-muted: #70678c;
+  --color-long: #34c38f;
+  --color-short: #e05d6f;
+  --color-amber-warn: #e5a94c;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-obsidian);
+    color: var(--color-ink-primary);
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-obsidian);
+    overflow-x: hidden;
+  }
+
+  /* Custom refined scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0d0a15;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #2c2443;
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #3f3360;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: #0b0912;
+  background-image:
+    radial-gradient(ellipse 80% 60% at 78% 16%, rgba(118, 88, 206, 0.14) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(11, 9, 18, 0.34) 0%, rgba(11, 9, 18, 0.78) 58%, rgba(11, 9, 18, 0.96) 100%),
+    url('/assets/bg-candles-plum.jpg');
+  background-size: cover;
+  background-position: right top;
+  background-repeat: no-repeat;
+}
+
+/* Remove default number input spin arrows */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Prevent cross-origin iframe layers from compositing above open modals */
+body.modal-open .tv-iframe-host {
+  visibility: hidden !important;
+}

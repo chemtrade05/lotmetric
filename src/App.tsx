@@ -1,0 +1,836 @@
+import Decimal from 'decimal.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AdSlot } from './components/AdSlot';
+import { BrokerComparison } from './components/BrokerComparison';
+import { CalculatorPanel } from './components/CalculatorPanel';
+import { Footer } from './components/Footer';
+import { GuidePanel } from './components/GuidePanel';
+import { Header } from './components/Header';
+import { SymbolModal } from './components/SymbolModal';
+import { TradingViewChart } from './components/TradingViewChart';
+import { getMonetizationConfig } from './config/monetization';
+import { SITE_CONFIG } from './config/site';
+import { ACCOUNT_CURRENCIES, CURRENCY_MAP } from './data/currencies';
+import { INSTRUMENT_MAP, findInstrumentByQuery } from './data/instruments';
+import {
+  calculatePositionSize,
+  deriveConversionRateFromUsdMatrix,
+  getPreferredConversionConvention,
+} from './engine/calculator';
+import { formatCompactDecimal, formatPriceString, parseNumericInput } from './engine/parser';
+import { getDictionary } from './i18n';
+import type { GuideExampleItem } from './i18n/types';
+import {
+  fetchInstrumentQuote,
+  fetchUsdRateMatrix,
+  subscribeCryptoLiveStream,
+} from './services/quotes';
+import type {
+  CalculationInput,
+  Instrument,
+  LiveQuote,
+  Locale,
+  RiskMode,
+  StopLossMode,
+  TakeProfitMode,
+  TradeDirection,
+} from './types/trading';
+
+const PREFS_STORAGE_KEY = 'lotmetric_prefs_v1';
+
+interface StoredPrefs {
+  locale?: Locale;
+  accountCurrency?: string;
+  accountBalance?: string;
+  favorites?: string[];
+  recents?: string[];
+}
+
+function readStoredPrefs(): StoredPrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as StoredPrefs;
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredPrefs(prefs: StoredPrefs): void {
+  try {
+    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function buildFallbackUsdRates(): Record<string, number> {
+  return Object.fromEntries(ACCOUNT_CURRENCIES.map((c) => [c.code, c.fallbackPerUsd]));
+}
+
+function defaultStopLossPriceFor(
+  entryPrice: number,
+  instrument: Instrument,
+  direction: TradeDirection = 'long',
+): string {
+  const pctMove = instrument.category === 'forex' ? 0.005 : 0.02;
+  const raw =
+    direction === 'long' ? entryPrice * (1 - pctMove) : entryPrice * (1 + pctMove);
+  return formatPriceString(raw, instrument.priceDecimals);
+}
+
+export function App() {
+  const initialPrefs = useMemo(() => readStoredPrefs(), []);
+  const monetization = useMemo(() => getMonetizationConfig(), []);
+
+  const initialUrlParams = useMemo(
+    () => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams()),
+    [],
+  );
+
+  const [locale, setLocale] = useState<Locale>(() => {
+    const urlLang = initialUrlParams.get('lang');
+    if (urlLang === 'ru' || urlLang === 'en') return urlLang;
+    if (initialPrefs.locale === 'ru' || initialPrefs.locale === 'en') return initialPrefs.locale;
+    return 'ru';
+  });
+
+  const [activeTab, setActiveTab] = useState<'calculator' | 'guide'>('calculator');
+  const [symbolModalOpen, setSymbolModalOpen] = useState(false);
+
+  const [instrument, setInstrument] = useState<Instrument>(() =>
+    findInstrumentByQuery(initialUrlParams.get('s')),
+  );
+
+  const [usdRates, setUsdRates] = useState<Record<string, number>>(() =>
+    buildFallbackUsdRates(),
+  );
+
+  const [quote, setQuote] = useState<LiveQuote | null>(() => ({
+    instrumentId: instrument.id,
+    price: instrument.fallbackPrice,
+    timestamp: Date.now(),
+    freshness: 'fallback',
+    provider: 'Reference',
+  }));
+  const [loadingQuote, setLoadingQuote] = useState(false);
+
+  const [favorites, setFavorites] = useState<string[]>(
+    () => initialPrefs.favorites ?? ['EURUSD', 'XAUUSD', 'BTCUSD', 'US30'],
+  );
+  const [recents, setRecents] = useState<string[]>(
+    () => initialPrefs.recents ?? ['EURUSD', 'USDJPY', 'XAUUSD', 'BTCUSD'],
+  );
+
+  const initialAccountCurrency = useMemo(() => {
+    const fromUrl = initialUrlParams.get('acct')?.toUpperCase();
+    if (fromUrl && CURRENCY_MAP[fromUrl]) return fromUrl;
+    if (initialPrefs.accountCurrency && CURRENCY_MAP[initialPrefs.accountCurrency]) {
+      return initialPrefs.accountCurrency;
+    }
+    return SITE_CONFIG.defaultAccountCurrency;
+  }, [initialPrefs.accountCurrency, initialUrlParams]);
+
+  const [input, setInput] = useState<CalculationInput>(() => {
+    const conv = getPreferredConversionConvention(
+      instrument.quoteCurrency,
+      initialAccountCurrency,
+    );
+    const rate =
+      deriveConversionRateFromUsdMatrix(
+        buildFallbackUsdRates(),
+        instrument.quoteCurrency,
+        initialAccountCurrency,
+        conv,
+      ) ?? 1;
+
+    return {
+      accountBalance: initialPrefs.accountBalance || SITE_CONFIG.defaultBalance,
+      riskMode: 'percent',
+      riskValue: SITE_CONFIG.defaultRiskPercent,
+      stopLossMode: instrument.defaultStopLossMode,
+      stopLossPips: String(instrument.defaultStopLossPips),
+      entryPrice: formatPriceString(instrument.fallbackPrice, instrument.priceDecimals),
+      stopLossPrice: defaultStopLossPriceFor(instrument.fallbackPrice, instrument, 'long'),
+      pipSize: String(instrument.pipSize),
+      contractSize: String(instrument.defaultContractSize),
+      quoteCurrency: instrument.quoteCurrency,
+      accountCurrency: initialAccountCurrency,
+      conversionRate: formatCompactDecimal(rate, 5),
+      conversionConvention: conv,
+      direction: 'long',
+      takeProfitEnabled: true,
+      takeProfitMode: 'rr',
+      takeProfitRR: '2',
+      takeProfitPrice: formatPriceString(
+        instrument.fallbackPrice * 1.02,
+        instrument.priceDecimals,
+      ),
+    };
+  });
+
+  // Guard flags so async live ticks don't clobber manually edited inputs or loaded examples
+  const manualEntryRef = useRef(false);
+  const manualConversionRef = useRef(false);
+
+  const t = useMemo(() => getDictionary(locale), [locale]);
+
+  // Update document language and title
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.title = `${instrument.displaySymbol} · ${t.meta.title}`;
+  }, [locale, instrument.displaySymbol, t.meta.title]);
+
+  // Persist user preferences in localStorage
+  useEffect(() => {
+    saveStoredPrefs({
+      locale,
+      accountCurrency: input.accountCurrency,
+      accountBalance: input.accountBalance,
+      favorites,
+      recents,
+    });
+  }, [locale, input.accountCurrency, input.accountBalance, favorites, recents]);
+
+  // Keep clean URL query params in sync (?s=EUR.USD&acct=USD) while preserving ?clean=1
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('s', instrument.urlSlug);
+    params.set('acct', input.accountCurrency);
+    const nextUrl = `${window.location.pathname}?${params.toString()}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [instrument.urlSlug, input.accountCurrency]);
+
+  // Global "/" shortcut to open Symbol Search Modal
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+        return;
+      }
+      event.preventDefault();
+      setSymbolModalOpen(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  // Load USD FX/Crypto rate matrix on startup
+  useEffect(() => {
+    let active = true;
+    fetchUsdRateMatrix().then((matrix) => {
+      if (!active) return;
+      setUsdRates(matrix.rates);
+      if (!manualConversionRef.current) {
+        setInput((prev) => {
+          if (prev.quoteCurrency === prev.accountCurrency) return prev;
+          const derived = deriveConversionRateFromUsdMatrix(
+            matrix.rates,
+            prev.quoteCurrency,
+            prev.accountCurrency,
+            prev.conversionConvention,
+          );
+          if (!derived) return prev;
+          return { ...prev, conversionRate: formatCompactDecimal(derived, 5) };
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Fetch live instrument quote when instrument changes
+  const refreshCurrentQuote = useCallback(
+    async (targetInstrument: Instrument, force = false) => {
+      setLoadingQuote(true);
+      const q = await fetchInstrumentQuote(targetInstrument, usdRates, force);
+      setQuote(q);
+      setLoadingQuote(false);
+
+      if (!manualEntryRef.current) {
+        setInput((prev) => {
+          const formattedEntry = formatPriceString(q.price, targetInstrument.priceDecimals);
+          const nextSl = defaultStopLossPriceFor(q.price, targetInstrument, prev.direction);
+          const nextConvRate =
+            targetInstrument.quoteCurrency !== prev.accountCurrency &&
+            !manualConversionRef.current
+              ? (() => {
+                  // If instrument itself is the conversion pair (e.g. USD/JPY on USD acct), use live quote!
+                  if (
+                    targetInstrument.baseCurrency === prev.accountCurrency &&
+                    targetInstrument.quoteCurrency === prev.quoteCurrency &&
+                    prev.conversionConvention === 'account-to-quote'
+                  ) {
+                    return formatCompactDecimal(q.price, 5);
+                  }
+                  const derived = deriveConversionRateFromUsdMatrix(
+                    usdRates,
+                    targetInstrument.quoteCurrency,
+                    prev.accountCurrency,
+                    prev.conversionConvention,
+                  );
+                  return derived ? formatCompactDecimal(derived, 5) : prev.conversionRate;
+                })()
+              : prev.conversionRate;
+
+          return {
+            ...prev,
+            entryPrice: formattedEntry,
+            stopLossPrice: nextSl,
+            conversionRate: nextConvRate,
+          };
+        });
+      }
+    },
+    [usdRates],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingQuote(true);
+
+    fetchInstrumentQuote(instrument, usdRates, false).then((q) => {
+      if (cancelled) return;
+      setQuote(q);
+      setLoadingQuote(false);
+
+      if (!manualEntryRef.current) {
+        setInput((prev) => {
+          const formattedEntry = formatPriceString(q.price, instrument.priceDecimals);
+          const nextSl = defaultStopLossPriceFor(q.price, instrument, prev.direction);
+
+          let nextConv = prev.conversionRate;
+          if (
+            instrument.quoteCurrency !== prev.accountCurrency &&
+            !manualConversionRef.current
+          ) {
+            if (
+              instrument.baseCurrency === prev.accountCurrency &&
+              instrument.quoteCurrency === prev.quoteCurrency &&
+              prev.conversionConvention === 'account-to-quote'
+            ) {
+              nextConv = formatCompactDecimal(q.price, 5);
+            } else {
+              const derived = deriveConversionRateFromUsdMatrix(
+                usdRates,
+                instrument.quoteCurrency,
+                prev.accountCurrency,
+                prev.conversionConvention,
+              );
+              if (derived) nextConv = formatCompactDecimal(derived, 5);
+            }
+          }
+
+          return {
+            ...prev,
+            entryPrice: formattedEntry,
+            stopLossPrice: nextSl,
+            conversionRate: nextConv,
+          };
+        });
+      }
+    });
+
+    // Live WebSocket stream for Binance Crypto instruments
+    let unsubscribe = () => {};
+    if (instrument.quoteSource === 'binance' && instrument.binanceSymbol) {
+      unsubscribe = subscribeCryptoLiveStream(
+        instrument.binanceSymbol,
+        (livePrice, changePercent) => {
+          if (cancelled) return;
+          setQuote({
+            instrumentId: instrument.id,
+            price: livePrice,
+            changePercent,
+            timestamp: Date.now(),
+            freshness: 'live',
+            provider: 'Binance WS',
+          });
+        },
+      );
+    }
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [instrument, usdRates]);
+
+  // Pure Decimal.js position size calculation
+  const result = useMemo(() => calculatePositionSize(input), [input]);
+
+  // Derived numeric price levels to overlay directly on the live candlestick chart
+  const chartLevels = useMemo(() => {
+    const entryDec = parseNumericInput(input.entryPrice);
+    const entryLevel = entryDec && entryDec.gt(0) ? entryDec.toNumber() : null;
+
+    let stopLossLevel: number | null = null;
+    if (input.stopLossMode === 'price') {
+      const slDec = parseNumericInput(input.stopLossPrice);
+      stopLossLevel = slDec && slDec.gt(0) ? slDec.toNumber() : null;
+    } else if (entryDec && entryDec.gt(0) && result.valid) {
+      const slCalc =
+        result.direction === 'long'
+          ? entryDec.minus(result.stopLossDistance)
+          : entryDec.plus(result.stopLossDistance);
+      stopLossLevel = slCalc.gt(0) ? slCalc.toNumber() : null;
+    }
+
+    const takeProfitLevel =
+      result.valid && result.takeProfit.enabled && result.takeProfit.valid
+        ? result.takeProfit.targetPrice
+        : null;
+    const rrLabel =
+      result.valid &&
+      result.takeProfit.enabled &&
+      result.takeProfit.valid &&
+      result.takeProfit.rrRatio !== null
+        ? `1:${Number(result.takeProfit.rrRatio.toFixed(2))}`
+        : null;
+
+    return { entryLevel, stopLossLevel, takeProfitLevel, rrLabel };
+  }, [input.entryPrice, input.stopLossMode, input.stopLossPrice, result]);
+
+  const handleSelectInstrument = useCallback(
+    (next: Instrument) => {
+      manualEntryRef.current = false;
+      manualConversionRef.current = false;
+      setInstrument(next);
+      setRecents((prev) => [next.id, ...prev.filter((id) => id !== next.id)].slice(0, 8));
+
+      setInput((prev) => {
+        const conv = getPreferredConversionConvention(
+          next.quoteCurrency,
+          prev.accountCurrency,
+        );
+        const derived =
+          deriveConversionRateFromUsdMatrix(
+            usdRates,
+            next.quoteCurrency,
+            prev.accountCurrency,
+            conv,
+          ) ?? 1;
+
+        return {
+          ...prev,
+          stopLossMode: next.defaultStopLossMode,
+          stopLossPips: String(next.defaultStopLossPips),
+          entryPrice: formatPriceString(next.fallbackPrice, next.priceDecimals),
+          stopLossPrice: defaultStopLossPriceFor(next.fallbackPrice, next, 'long'),
+          pipSize: String(next.pipSize),
+          contractSize: String(next.defaultContractSize),
+          quoteCurrency: next.quoteCurrency,
+          conversionConvention: conv,
+          conversionRate: formatCompactDecimal(derived, 5),
+          direction: 'long',
+          takeProfitMode: 'rr',
+        };
+      });
+    },
+    [usdRates],
+  );
+
+  const handleChangeAccountCurrency = useCallback(
+    (code: string) => {
+      manualConversionRef.current = false;
+      setInput((prev) => {
+        const conv = getPreferredConversionConvention(instrument.quoteCurrency, code);
+        let derived = deriveConversionRateFromUsdMatrix(
+          usdRates,
+          instrument.quoteCurrency,
+          code,
+          conv,
+        );
+        if (
+          instrument.baseCurrency === code &&
+          instrument.quoteCurrency !== code &&
+          conv === 'account-to-quote' &&
+          quote?.price
+        ) {
+          derived = quote.price;
+        }
+        return {
+          ...prev,
+          accountCurrency: code,
+          conversionConvention: conv,
+          conversionRate: formatCompactDecimal(derived ?? 1, 5),
+        };
+      });
+    },
+    [instrument, usdRates, quote?.price],
+  );
+
+  const handleChangeStopLossMode = useCallback(
+    (nextMode: StopLossMode) => {
+      setInput((prev) => {
+        if (prev.stopLossMode === nextMode) return prev;
+        const pipDec = parseNumericInput(prev.pipSize) ?? new Decimal(instrument.pipSize);
+
+        if (nextMode === 'price') {
+          const entryDec =
+            parseNumericInput(prev.entryPrice) ??
+            new Decimal(quote?.price ?? instrument.fallbackPrice);
+          const pipsDec =
+            parseNumericInput(prev.stopLossPips) ??
+            new Decimal(instrument.defaultStopLossPips);
+          const dist = pipsDec.mul(pipDec);
+          const slPriceDec =
+            prev.direction === 'long' ? entryDec.minus(dist) : entryDec.plus(dist);
+          const safeSl = slPriceDec.gt(0)
+            ? slPriceDec.toNumber()
+            : entryDec.mul(0.98).toNumber();
+
+          return {
+            ...prev,
+            stopLossMode: 'price',
+            entryPrice: formatPriceString(entryDec.toNumber(), instrument.priceDecimals),
+            stopLossPrice: formatPriceString(safeSl, instrument.priceDecimals),
+          };
+        }
+
+        // Switching Price -> Pips: derive exact pips from current Entry & SL
+        const entryDec = parseNumericInput(prev.entryPrice);
+        const slDec = parseNumericInput(prev.stopLossPrice);
+        let derivedPips = prev.stopLossPips;
+        if (entryDec && slDec && pipDec.gt(0) && !entryDec.eq(slDec)) {
+          derivedPips = formatCompactDecimal(
+            entryDec.minus(slDec).abs().div(pipDec).toNumber(),
+            2,
+          );
+        }
+        return {
+          ...prev,
+          stopLossMode: 'pips',
+          stopLossPips: derivedPips,
+          direction: entryDec && slDec ? (entryDec.gt(slDec) ? 'long' : 'short') : prev.direction,
+        };
+      });
+    },
+    [instrument, quote?.price],
+  );
+
+  const handleChangeDirection = useCallback(
+    (dir: TradeDirection) => {
+      setInput((prev) => {
+        if (prev.stopLossMode === 'price') {
+          const entryDec = parseNumericInput(prev.entryPrice);
+          const slDec = parseNumericInput(prev.stopLossPrice);
+          if (entryDec && slDec && !entryDec.eq(slDec)) {
+            const dist = entryDec.minus(slDec).abs();
+            const mirroredSl = dir === 'long' ? entryDec.minus(dist) : entryDec.plus(dist);
+            if (mirroredSl.gt(0)) {
+              return {
+                ...prev,
+                direction: dir,
+                stopLossPrice: formatPriceString(
+                  mirroredSl.toNumber(),
+                  instrument.priceDecimals,
+                ),
+              };
+            }
+          }
+        }
+        return { ...prev, direction: dir };
+      });
+    },
+    [instrument.priceDecimals],
+  );
+
+  const handleUpdateField = useCallback(
+    <K extends keyof CalculationInput>(field: K, value: CalculationInput[K]) => {
+      if (field === 'entryPrice' || field === 'stopLossPrice') {
+        manualEntryRef.current = true;
+      }
+      if (field === 'conversionRate') {
+        manualConversionRef.current = true;
+      }
+      setInput((prev) => ({ ...prev, [field]: value }));
+    },
+    [],
+  );
+
+  const handleChangeRiskMode = useCallback(
+    (nextMode: RiskMode) => {
+      setInput((prev) => {
+        if (prev.riskMode === nextMode) return prev;
+        const balance = parseNumericInput(prev.accountBalance);
+        const currentVal = parseNumericInput(prev.riskValue);
+
+        if (balance && balance.gt(0) && currentVal && currentVal.gt(0)) {
+          if (nextMode === 'money') {
+            const money = balance.mul(currentVal).div(100);
+            return {
+              ...prev,
+              riskMode: 'money',
+              riskValue: formatCompactDecimal(money.toNumber(), 2),
+            };
+          }
+          const pct = currentVal.div(balance).mul(100);
+          return {
+            ...prev,
+            riskMode: 'percent',
+            riskValue: formatCompactDecimal(pct.toNumber(), 2),
+          };
+        }
+        return { ...prev, riskMode: nextMode };
+      });
+    },
+    [],
+  );
+
+  const handleChangeTakeProfitMode = useCallback(
+    (nextMode: TakeProfitMode) => {
+      setInput((prev) => {
+        if (prev.takeProfitMode === nextMode) return prev;
+        if (nextMode === 'price' && result.valid && result.takeProfit.targetPrice !== null) {
+          return {
+            ...prev,
+            takeProfitMode: 'price',
+            takeProfitPrice: formatPriceString(
+              result.takeProfit.targetPrice,
+              instrument.priceDecimals,
+            ),
+          };
+        }
+        return { ...prev, takeProfitMode: nextMode };
+      });
+    },
+    [instrument.priceDecimals, result],
+  );
+
+  const handleSyncEntryFromLive = useCallback(() => {
+    manualEntryRef.current = false;
+    refreshCurrentQuote(instrument, true);
+  }, [instrument, refreshCurrentQuote]);
+
+  const handleSyncConversionRate = useCallback(async () => {
+    manualConversionRef.current = false;
+    const matrix = await fetchUsdRateMatrix(true);
+    setUsdRates(matrix.rates);
+    setInput((prev) => {
+      const derived = deriveConversionRateFromUsdMatrix(
+        matrix.rates,
+        instrument.quoteCurrency,
+        prev.accountCurrency,
+        prev.conversionConvention,
+      );
+      if (!derived) return prev;
+      return { ...prev, conversionRate: formatCompactDecimal(derived, 5) };
+    });
+  }, [instrument.quoteCurrency]);
+
+  const handleFlipConversionConvention = useCallback(() => {
+    setInput((prev) => {
+      const nextConv =
+        prev.conversionConvention === 'quote-to-account'
+          ? 'account-to-quote'
+          : 'quote-to-account';
+      const current = parseNumericInput(prev.conversionRate);
+      const inverted =
+        current && current.gt(0) ? new Decimal(1).div(current).toNumber() : 1;
+      return {
+        ...prev,
+        conversionConvention: nextConv,
+        conversionRate: formatCompactDecimal(inverted, 5),
+      };
+    });
+  }, []);
+
+  const handleReset = useCallback(() => {
+    manualEntryRef.current = false;
+    manualConversionRef.current = false;
+    const livePrice = quote?.price ?? instrument.fallbackPrice;
+    const conv = getPreferredConversionConvention(
+      instrument.quoteCurrency,
+      input.accountCurrency,
+    );
+    const derived =
+      deriveConversionRateFromUsdMatrix(
+        usdRates,
+        instrument.quoteCurrency,
+        input.accountCurrency,
+        conv,
+      ) ?? 1;
+
+    setInput({
+      accountBalance: SITE_CONFIG.defaultBalance,
+      riskMode: 'percent',
+      riskValue: SITE_CONFIG.defaultRiskPercent,
+      stopLossMode: instrument.defaultStopLossMode,
+      stopLossPips: String(instrument.defaultStopLossPips),
+      entryPrice: formatPriceString(livePrice, instrument.priceDecimals),
+      stopLossPrice: defaultStopLossPriceFor(livePrice, instrument, 'long'),
+      pipSize: String(instrument.pipSize),
+      contractSize: String(instrument.defaultContractSize),
+      quoteCurrency: instrument.quoteCurrency,
+      accountCurrency: input.accountCurrency,
+      conversionRate: formatCompactDecimal(derived, 5),
+      conversionConvention: conv,
+      direction: 'long',
+      takeProfitEnabled: true,
+      takeProfitMode: 'rr',
+      takeProfitRR: '2',
+      takeProfitPrice: formatPriceString(livePrice * 1.02, instrument.priceDecimals),
+    });
+  }, [instrument, quote?.price, input.accountCurrency, usdRates]);
+
+  const handleLoadExample = useCallback(
+    (example: GuideExampleItem) => {
+      const target = INSTRUMENT_MAP[example.instrumentId];
+      if (!target) return;
+
+      manualEntryRef.current = true;
+      manualConversionRef.current = Boolean(example.conversionRate);
+      setInstrument(target);
+      setRecents((prev) => [target.id, ...prev.filter((id) => id !== target.id)].slice(0, 8));
+
+      const conv =
+        example.conversionConvention ??
+        getPreferredConversionConvention(target.quoteCurrency, example.accountCurrency);
+      const rateStr =
+        example.conversionRate ??
+        formatCompactDecimal(
+          deriveConversionRateFromUsdMatrix(
+            usdRates,
+            target.quoteCurrency,
+            example.accountCurrency,
+            conv,
+          ) ?? 1,
+          5,
+        );
+
+      const entryVal = parseNumericInput(example.entryPrice);
+      const slVal = parseNumericInput(example.stopLossPrice);
+      const inferredDir: TradeDirection =
+        entryVal && slVal && slVal.gt(entryVal) ? 'short' : 'long';
+
+      setInput({
+        accountBalance: example.accountBalance,
+        riskMode: example.riskMode,
+        riskValue: example.riskValue,
+        stopLossMode: example.stopLossMode,
+        stopLossPips: example.stopLossPips,
+        entryPrice: example.entryPrice,
+        stopLossPrice: example.stopLossPrice,
+        pipSize: String(target.pipSize),
+        contractSize: example.contractSize,
+        quoteCurrency: target.quoteCurrency,
+        accountCurrency: example.accountCurrency,
+        conversionRate: rateStr,
+        conversionConvention: conv,
+        direction: inferredDir,
+        takeProfitEnabled: example.takeProfitEnabled,
+        takeProfitMode: 'rr',
+        takeProfitRR: example.takeProfitRR,
+        takeProfitPrice: example.entryPrice,
+      });
+
+      setActiveTab('calculator');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [usdRates],
+  );
+
+  const handleToggleFavorite = useCallback((id: string) => {
+    setFavorites((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }, []);
+
+  return (
+    <div className="relative min-h-screen flex flex-col">
+      <div className="app-ambient-backdrop" aria-hidden="true" />
+
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <Header
+          locale={locale}
+          onLocaleChange={setLocale}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          instrument={instrument}
+          quote={quote}
+          onOpenSymbolModal={() => setSymbolModalOpen(true)}
+          t={t}
+        />
+
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:py-7">
+          {activeTab === 'calculator' ? (
+            <div className="space-y-6">
+              {/* Primary 2-column tool workspace: Calculator + Live TradingView Chart */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+                <div className="lg:col-span-6">
+                  <CalculatorPanel
+                    instrument={instrument}
+                    quote={quote}
+                    loadingQuote={loadingQuote}
+                    input={input}
+                    result={result}
+                    onOpenSymbolModal={() => setSymbolModalOpen(true)}
+                    onChangeAccountCurrency={handleChangeAccountCurrency}
+                    onChangeStopLossMode={handleChangeStopLossMode}
+                    onChangeDirection={handleChangeDirection}
+                    onUpdateField={handleUpdateField}
+                    onChangeRiskMode={handleChangeRiskMode}
+                    onSyncEntryFromLive={handleSyncEntryFromLive}
+                    onSyncConversionRate={handleSyncConversionRate}
+                    onFlipConversionConvention={handleFlipConversionConvention}
+                    onChangeTakeProfitMode={handleChangeTakeProfitMode}
+                    onReset={handleReset}
+                    locale={locale}
+                    t={t}
+                  />
+                </div>
+
+                <div className="lg:col-span-6">
+                  <TradingViewChart
+                    instrument={instrument}
+                    quote={quote}
+                    loadingQuote={loadingQuote}
+                    onRefreshQuote={() => refreshCurrentQuote(instrument, true)}
+                    entryLevel={chartLevels.entryLevel}
+                    stopLossLevel={chartLevels.stopLossLevel}
+                    takeProfitLevel={chartLevels.takeProfitLevel}
+                    rrLabel={chartLevels.rrLabel}
+                    locale={locale}
+                    t={t}
+                  />
+                </div>
+              </div>
+
+              {/* Harmonious display ad slot below primary tool (zero CLS, hidden in ?clean=1) */}
+              <AdSlot variant="leaderboard" config={monetization} t={t} />
+
+              {/* Native broker specifications comparison block (hidden in ?clean=1) */}
+              <BrokerComparison config={monetization} locale={locale} t={t} />
+            </div>
+          ) : (
+            <div className="space-y-6">
+              <GuidePanel onLoadExample={handleLoadExample} t={t} />
+              <AdSlot variant="leaderboard" config={monetization} t={t} />
+            </div>
+          )}
+        </main>
+
+        <Footer t={t} />
+      </div>
+
+      <SymbolModal
+        open={symbolModalOpen}
+        onClose={() => setSymbolModalOpen(false)}
+        selectedId={instrument.id}
+        onSelect={handleSelectInstrument}
+        favorites={favorites}
+        onToggleFavorite={handleToggleFavorite}
+        recents={recents}
+        locale={locale}
+        t={t}
+      />
+    </div>
+  );
+}
+
+export default App;
