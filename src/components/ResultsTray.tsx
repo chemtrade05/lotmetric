@@ -254,9 +254,9 @@ export function ResultsTray({
                   </span>
                 </div>
 
-                <div className="flex items-baseline gap-3 font-mono tabular-nums">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums">
                   {result.takeProfit.targetPrice !== null && (
-                    <span className="text-xs text-[#A8B7C2]">
+                    <span className="whitespace-nowrap text-xs text-[#A8B7C2]">
                       {t.results.targetPrice}:{' '}
                       <strong className="text-[#F3F0FA]">
                         {formatPriceString(
@@ -266,7 +266,7 @@ export function ResultsTray({
                       </strong>
                     </span>
                   )}
-                  <span className="text-sm font-bold text-[#34C38F]">
+                  <span className="whitespace-nowrap text-sm font-bold text-[#34C38F]">
                     +
                     {formatMoney(
                       result.takeProfit.profitAccount,
@@ -276,42 +276,50 @@ export function ResultsTray({
                       acct.decimals,
                     )}
                   </span>
-                  <span className="text-xs text-[#6AC7A2]">
+                  <span className="whitespace-nowrap text-xs text-[#6AC7A2]">
                     (+{formatNumber(result.takeProfit.profitPercent ?? 0, locale, 2, 2)}%)
                   </span>
                 </div>
               </div>
 
-              {/* Compact 1R / 2R / 3R ladder */}
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#1D2D30] pt-3">
-                {result.rrLadder.map((row) => (
-                  <div
-                    key={row.ratio}
-                    className="rounded-[8px] border border-[#1E2E32] bg-[#0D131A] px-2.5 py-2"
-                  >
-                    <div className="flex items-center justify-between font-mono text-[11px]">
-                      <span className="font-semibold text-[#7DC7AB]">1:{row.ratio}</span>
-                      <span className="text-[#34C38F] tabular-nums">
-                        +{formatNumber(row.profitPercent, locale, 1, 2)}%
-                      </span>
-                    </div>
-                    <div className="mt-1 font-mono text-xs font-semibold text-[#E8F3EF] tabular-nums">
-                      +
-                      {formatMoney(
-                        row.profitAccount,
-                        acct.symbol,
-                        acct.code,
-                        locale,
-                        acct.decimals,
+              {/* Compact 1R / 2R / 3R ladder (never wraps currency symbol on mobile) */}
+              <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-[#1D2D30] pt-3 sm:gap-2">
+                {result.rrLadder.map((row) => {
+                  const isCleanWhole =
+                    acct.decimals <= 2 &&
+                    row.profitAccount >= 100 &&
+                    Math.abs(row.profitAccount - Math.round(row.profitAccount)) < 0.005;
+                  const ladderDecimals = isCleanWhole ? 0 : acct.decimals;
+
+                  return (
+                    <div
+                      key={row.ratio}
+                      className="min-w-0 rounded-[8px] border border-[#1E2E32] bg-[#0D131A] px-2 py-2 sm:px-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-1 font-mono text-[10.5px] sm:text-[11px]">
+                        <span className="font-semibold text-[#7DC7AB]">1:{row.ratio}</span>
+                        <span className="whitespace-nowrap text-[#34C38F] tabular-nums">
+                          +{formatNumber(row.profitPercent, locale, 1, 2)}%
+                        </span>
+                      </div>
+                      <div className="mt-1 whitespace-nowrap font-mono text-[11px] font-semibold text-[#E8F3EF] tabular-nums sm:text-xs">
+                        +
+                        {formatMoney(
+                          row.profitAccount,
+                          acct.symbol,
+                          acct.code,
+                          locale,
+                          ladderDecimals,
+                        )}
+                      </div>
+                      {row.targetPrice !== null && (
+                        <div className="mt-0.5 truncate font-mono text-[10px] text-[#7D909A] tabular-nums">
+                          @ {formatPriceString(row.targetPrice, instrument.priceDecimals)}
+                        </div>
                       )}
                     </div>
-                    {row.targetPrice !== null && (
-                      <div className="mt-0.5 font-mono text-[10px] text-[#7D909A] tabular-nums">
-                        @ {formatPriceString(row.targetPrice, instrument.priceDecimals)}
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </>
           ) : (
@@ -325,22 +333,22 @@ export function ResultsTray({
       )}
 
       {/* Action Footer */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="mt-4 grid grid-cols-3 gap-1.5 pt-1 sm:flex sm:items-center sm:justify-between sm:gap-2">
+        <div className="contents sm:flex sm:items-center sm:gap-2">
           <button
             type="button"
             disabled={!result.valid}
             onClick={handleCopySummary}
-            className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-[#8B6CE8] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#9D82EE] disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-[#8B6CE8] px-2 text-[11px] font-semibold whitespace-nowrap text-white transition-colors hover:bg-[#9D82EE] disabled:cursor-not-allowed disabled:opacity-45 sm:px-4 sm:text-xs"
           >
             {copiedSummary ? (
               <>
-                <Check className="h-3.5 w-3.5" />
+                <Check className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.results.copied}</span>
               </>
             ) : (
               <>
-                <Copy className="h-3.5 w-3.5" />
+                <Copy className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.results.copySummary}</span>
               </>
             )}
@@ -349,16 +357,16 @@ export function ResultsTray({
           <button
             type="button"
             onClick={handleCopyLink}
-            className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#2C2344] bg-[#161224] px-3.5 text-xs font-medium text-[#C0B4DF] transition-colors hover:border-[#47396D] hover:text-[#F3F0FA]"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border border-[#2C2344] bg-[#161224] px-2 text-[11px] font-medium whitespace-nowrap text-[#C0B4DF] transition-colors hover:border-[#47396D] hover:text-[#F3F0FA] sm:px-3.5 sm:text-xs"
           >
             {copiedLink ? (
               <>
-                <Check className="h-3.5 w-3.5 text-[#34C38F]" />
+                <Check className="h-3.5 w-3.5 shrink-0 text-[#34C38F]" />
                 <span>{t.results.linkCopied}</span>
               </>
             ) : (
               <>
-                <Link2 className="h-3.5 w-3.5" />
+                <Link2 className="h-3.5 w-3.5 shrink-0" />
                 <span>{t.results.shareLink}</span>
               </>
             )}
@@ -368,9 +376,9 @@ export function ResultsTray({
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#28203E] bg-transparent px-3 text-xs font-medium text-[#9286B2] transition-colors hover:border-[#3E325F] hover:bg-[#171226] hover:text-[#EAE4FA]"
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border border-[#28203E] bg-transparent px-2 text-[11px] font-medium whitespace-nowrap text-[#9286B2] transition-colors hover:border-[#3E325F] hover:bg-[#171226] hover:text-[#EAE4FA] sm:px-3 sm:text-xs"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
+          <RotateCcw className="h-3.5 w-3.5 shrink-0" />
           <span>{t.results.reset}</span>
         </button>
       </div>

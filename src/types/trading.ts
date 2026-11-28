@@ -37,6 +37,7 @@ export interface Instrument {
   unitLabelEn: string;
   tradingViewSymbol: string;
   quoteSource: QuoteSource;
+  biquoteSymbol?: string;
   binanceSymbol?: string;
   goldApiSymbol?: string;
   yahooSymbol?: string;

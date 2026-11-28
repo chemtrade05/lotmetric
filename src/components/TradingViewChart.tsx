@@ -3,18 +3,21 @@ import {
   ColorType,
   CrosshairMode,
   LineStyle,
+  TickMarkType,
   createChart,
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
+  type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, RefreshCw } from 'lucide-react';
 import { formatPriceString } from '../engine/parser';
 import type { TranslationDictionary } from '../i18n/types';
 import {
   fetchInstrumentCandles,
+  isTraditionalMarketClosedWeekend,
   type CandleBar,
   type ChartTimeframe,
 } from '../services/quotes';
@@ -35,6 +38,54 @@ interface TradingViewChartProps {
 
 const TIMEFRAMES: ChartTimeframe[] = ['15m', '1h', '4h', '1d'];
 
+function getBrowserTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Etc/UTC';
+  } catch {
+    return 'Etc/UTC';
+  }
+}
+
+function formatLocalTime(unixSec: number, locale: Locale, includeTime: boolean): string {
+  const loc = locale === 'ru' ? 'ru-RU' : 'en-US';
+  const date = new Date(unixSec * 1000);
+  if (!includeTime) {
+    return new Intl.DateTimeFormat(loc, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    }).format(date);
+  }
+  return new Intl.DateTimeFormat(loc, {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+function formatAxisTick(time: Time, tickMarkType: TickMarkType, locale: Locale): string {
+  if (typeof time !== 'number') return String(time);
+  const loc = locale === 'ru' ? 'ru-RU' : 'en-US';
+  const date = new Date(time * 1000);
+
+  if (tickMarkType === TickMarkType.Year) {
+    return new Intl.DateTimeFormat(loc, { year: 'numeric' }).format(date);
+  }
+  if (tickMarkType === TickMarkType.Month) {
+    return new Intl.DateTimeFormat(loc, { month: 'short' }).format(date);
+  }
+  if (tickMarkType === TickMarkType.DayOfMonth) {
+    return new Intl.DateTimeFormat(loc, { day: '2-digit', month: 'short' }).format(date);
+  }
+  return new Intl.DateTimeFormat(loc, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
 export function TradingViewChart({
   instrument,
   quote,
@@ -54,6 +105,7 @@ export function TradingViewChart({
   const [loadingCandles, setLoadingCandles] = useState(false);
   const [candleProvider, setCandleProvider] = useState<string>('');
 
+  const localTimezone = useMemo(() => getBrowserTimezone(), []);
   const lwContainerRef = useRef<HTMLDivElement>(null);
   const chartApiRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -61,8 +113,10 @@ export function TradingViewChart({
   const tvWidgetContainerRef = useRef<HTMLDivElement>(null);
 
   const anchorPrice = quote?.price ?? instrument.fallbackPrice;
+  const isWeekendClosed =
+    instrument.category !== 'crypto' && isTraditionalMarketClosedWeekend();
 
-  // 1. Fetch OHLC candles when instrument or timeframe changes
+  // 1. Fetch broker-grade OHLC candles when instrument or timeframe changes
   useEffect(() => {
     if (chartEngine !== 'levels' || collapsed) return;
     let cancelled = false;
@@ -80,21 +134,30 @@ export function TradingViewChart({
     };
   }, [instrument, timeframe, chartEngine, collapsed]);
 
-  // 2. Mount TradingView Lightweight Charts canvas instance
+  // 2. Mount TradingView Lightweight Charts canvas instance with local timezone formatting
   useEffect(() => {
     const container = lwContainerRef.current;
     if (!container || chartEngine !== 'levels' || collapsed) return;
 
-    const minMove = Number((1 / Math.pow(10, instrument.priceDecimals)).toFixed(instrument.priceDecimals));
+    const minMove = Number(
+      (1 / Math.pow(10, instrument.priceDecimals)).toFixed(instrument.priceDecimals),
+    );
 
     const chart = createChart(container, {
       width: container.clientWidth || 560,
-      height: container.clientHeight || 560,
+      height: container.clientHeight || 480,
       layout: {
         background: { type: ColorType.Solid, color: '#110D1C' },
         textColor: '#988BB8',
         fontFamily: '"JetBrains Mono", ui-monospace, monospace',
         fontSize: 11,
+      },
+      localization: {
+        locale: locale === 'ru' ? 'ru-RU' : 'en-US',
+        timeFormatter: (time: Time) =>
+          typeof time === 'number'
+            ? formatLocalTime(time, locale, timeframe !== '1d')
+            : String(time),
       },
       grid: {
         vertLines: { color: 'rgba(52, 41, 84, 0.36)' },
@@ -113,12 +176,14 @@ export function TradingViewChart({
       },
       rightPriceScale: {
         borderColor: '#241D37',
-        scaleMargins: { top: 0.14, bottom: 0.14 },
+        scaleMargins: { top: 0.12, bottom: 0.12 },
       },
       timeScale: {
         borderColor: '#241D37',
         timeVisible: timeframe !== '1d',
         secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatAxisTick(time, tickMarkType, locale),
       },
     });
 
@@ -156,9 +221,9 @@ export function TradingViewChart({
       chartApiRef.current = null;
       chart.remove();
     };
-  }, [instrument.id, instrument.priceDecimals, timeframe, chartEngine, collapsed]);
+  }, [instrument.id, instrument.priceDecimals, timeframe, locale, chartEngine, collapsed]);
 
-  // 3. Push OHLC bars to series
+  // 3. Push OHLC bars and show recent 95 candles clearly (avoid overly zoomed-out squished look)
   useEffect(() => {
     const series = seriesRef.current;
     const chart = chartApiRef.current;
@@ -173,15 +238,21 @@ export function TradingViewChart({
         close: bar.close,
       })),
     );
-    chart.timeScale().fitContent();
+    if (candles.length > 90) {
+      chart.timeScale().setVisibleLogicalRange({
+        from: candles.length - 85,
+        to: candles.length + 4,
+      });
+    } else {
+      chart.timeScale().fitContent();
+    }
   }, [candles]);
 
-  // 4. Stream live tick updates into latest candle (e.g., Binance WebSocket)
+  // 4. Stream live tick updates into latest candle
   useEffect(() => {
     const series = seriesRef.current;
     if (!series || !quote || candles.length === 0 || chartEngine !== 'levels') return;
     const last = candles[candles.length - 1];
-    // Only live-update latest bar when quote is close to chart feed scale
     if (Math.abs(quote.price - last.close) / last.close < 0.08) {
       series.update({
         time: last.time as UTCTimestamp,
@@ -193,7 +264,7 @@ export function TradingViewChart({
     }
   }, [quote?.price, candles, chartEngine]);
 
-  // 5. Draw reactive Entry / Stop-Loss / Take-Profit price lines right on the chart
+  // 5. Draw reactive Entry / Stop-Loss / Take-Profit price lines on the candlestick chart
   useEffect(() => {
     const series = seriesRef.current;
     if (!series || chartEngine !== 'levels') return;
@@ -247,7 +318,7 @@ export function TradingViewChart({
     }
   }, [entryLevel, stopLossLevel, takeProfitLevel, rrLabel, candles, chartEngine]);
 
-  // 6. Optional full TradingView Advanced Chart embed widget
+  // 6. Full TradingView Advanced Chart embed widget (FXCM / FOREXCOM + user local timezone)
   useEffect(() => {
     const container = tvWidgetContainerRef.current;
     if (!container || chartEngine !== 'tv-widget' || collapsed) return;
@@ -269,7 +340,7 @@ export function TradingViewChart({
         autosize: true,
         symbol: instrument.tradingViewSymbol,
         interval: '60',
-        timezone: 'Etc/UTC',
+        timezone: localTimezone,
         theme: 'dark',
         style: '1',
         locale: locale === 'ru' ? 'ru' : 'en',
@@ -291,17 +362,21 @@ export function TradingViewChart({
       window.clearTimeout(mountTimer);
       container.innerHTML = '';
     };
-  }, [instrument.tradingViewSymbol, locale, chartEngine, collapsed]);
+  }, [instrument.tradingViewSymbol, locale, localTimezone, chartEngine, collapsed]);
 
-  const freshnessLabel =
-    quote?.freshness === 'live'
+  const statusText = isWeekendClosed
+    ? locale === 'ru'
+      ? 'Закрыт'
+      : 'Closed'
+    : quote?.freshness === 'live'
       ? t.quoteStatus.live
       : quote?.freshness === 'cached'
         ? t.quoteStatus.cached
         : t.quoteStatus.fallback;
 
-  const freshnessColor =
-    quote?.freshness === 'live'
+  const statusDotColor = isWeekendClosed
+    ? 'bg-[#8E82AF]'
+    : quote?.freshness === 'live'
       ? 'bg-[#34C38F]'
       : quote?.freshness === 'cached'
         ? 'bg-[#E5A94C]'
@@ -310,20 +385,35 @@ export function TradingViewChart({
   const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(instrument.tradingViewSymbol)}`;
 
   return (
-    <section className="relative z-0 isolate flex h-full flex-col overflow-hidden rounded-[16px] border border-[#27203A] bg-[#14111F]">
-      {/* Chart header bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#241D37] bg-[#110E1B] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-sm font-bold text-[#F3F0FA]">
+    <section
+      className={`relative z-0 isolate flex flex-col overflow-hidden rounded-[16px] border border-[#27203A] bg-[#14111F] ${
+        collapsed
+          ? 'h-auto'
+          : 'h-[470px] lg:h-[calc(100vh-92px)] lg:min-h-[520px] lg:max-h-[700px]'
+      }`}
+    >
+      {/* Compact single-row chart header bar (identical layout in RU and EN) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#241D37] bg-[#110E1B] px-3.5 py-2.5 sm:flex-nowrap">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 font-mono text-sm font-bold text-[#F3F0FA]">
             {instrument.displaySymbol}
           </span>
-          <span className="rounded-md border border-[#2A2242] bg-[#181328] px-2 py-0.5 font-mono text-[11px] text-[#9A8DBB]">
+          <span className="hidden truncate rounded-md border border-[#2A2242] bg-[#181328] px-2 py-0.5 font-mono text-[11px] text-[#9A8DBB] sm:inline-block">
             {instrument.tradingViewSymbol}
           </span>
           {quote && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#28213D] bg-[#151123] px-2.5 py-0.5 text-[11px] text-[#C8BEE3]">
-              <span className={`h-1.5 w-1.5 rounded-full ${freshnessColor}`} />
-              <span className="font-medium">{freshnessLabel}</span>
+            <span
+              title={
+                isWeekendClosed
+                  ? locale === 'ru'
+                    ? 'Рынок закрыт на выходные (Пт 22:00 – Вс 22:00 UTC). Показана цена закрытия.'
+                    : 'Market closed for the weekend (Fri 22:00 – Sun 22:00 UTC). Showing closing price.'
+                  : `${quote.provider}`
+              }
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#28213D] bg-[#151123] px-2 py-0.5 text-[11px] text-[#C8BEE3]"
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${statusDotColor}`} />
+              <span className="font-medium">{statusText}</span>
               <span className="font-mono tabular-nums text-[#F3F0FA]">
                 {formatPriceString(quote.price, instrument.priceDecimals)}
               </span>
@@ -331,13 +421,13 @@ export function TradingViewChart({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {/* Chart mode switcher: Interactive Levels (Lightweight Charts) vs Full TradingView Widget */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Chart mode switcher */}
           <div className="flex rounded-[8px] border border-[#2A2240] bg-[#0D0A16] p-0.5">
             <button
               type="button"
               onClick={() => setChartEngine('levels')}
-              className={`rounded-[6px] px-2 py-1 text-[11px] font-semibold transition-colors ${
+              className={`rounded-[6px] px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 chartEngine === 'levels'
                   ? 'bg-[#261E3F] text-[#F3F0FA]'
                   : 'text-[#8C80AB] hover:text-[#DDD6F3]'
@@ -348,7 +438,7 @@ export function TradingViewChart({
             <button
               type="button"
               onClick={() => setChartEngine('tv-widget')}
-              className={`rounded-[6px] px-2 py-1 text-[11px] font-semibold transition-colors ${
+              className={`rounded-[6px] px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 chartEngine === 'tv-widget'
                   ? 'bg-[#261E3F] text-[#F3F0FA]'
                   : 'text-[#8C80AB] hover:text-[#DDD6F3]'
@@ -362,7 +452,7 @@ export function TradingViewChart({
             type="button"
             onClick={onRefreshQuote}
             title={t.quoteStatus.refresh}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[#2A2240] bg-[#161224] text-[#9E92BF] transition-colors hover:border-[#433668] hover:text-[#F3F0FA]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] border border-[#2A2240] bg-[#161224] text-[#9E92BF] transition-colors hover:border-[#433668] hover:text-[#F3F0FA]"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loadingQuote || loadingCandles ? 'animate-spin' : ''}`}
@@ -374,16 +464,16 @@ export function TradingViewChart({
             target="_blank"
             rel="noopener noreferrer"
             title={t.chart.openExternal}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#2A2240] bg-[#161224] px-2.5 text-xs font-medium text-[#B0A4CF] transition-colors hover:border-[#433668] hover:text-[#F3F0FA]"
+            aria-label={t.chart.openExternal}
+            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] border border-[#2A2240] bg-[#161224] text-[#B0A4CF] transition-colors hover:border-[#433668] hover:text-[#F3F0FA]"
           >
-            <span className="hidden xl:inline">{t.chart.openExternal}</span>
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
 
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            className="inline-flex h-8 items-center gap-1 rounded-[8px] border border-[#2A2240] bg-[#161224] px-2 text-xs text-[#9E92BF] hover:border-[#433668] hover:text-[#F3F0FA] lg:hidden"
+            className="inline-flex h-7 items-center gap-1 rounded-[8px] border border-[#2A2240] bg-[#161224] px-2 text-xs text-[#9E92BF] hover:border-[#433668] hover:text-[#F3F0FA] lg:hidden"
           >
             {collapsed ? (
               <>
@@ -402,7 +492,7 @@ export function TradingViewChart({
 
       {/* Sub-toolbar for Lightweight Charts: Timeframe pills + Live Entry / SL / TP level chips */}
       {!collapsed && chartEngine === 'levels' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#201933] bg-[#130F20] px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#201933] bg-[#130F20] px-3.5 py-1.5">
           <div className="flex items-center gap-1">
             {TIMEFRAMES.map((tf) => (
               <button
@@ -423,19 +513,19 @@ export function TradingViewChart({
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
             {entryLevel !== null && (
               <span className="inline-flex items-center gap-1 text-[#BBA5F7]">
-                <span className="h-1.5 w-3 rounded-full bg-[#9F84F2]" />
+                <span className="h-1.5 w-2.5 rounded-full bg-[#9F84F2]" />
                 <span>Entry {formatPriceString(entryLevel, instrument.priceDecimals)}</span>
               </span>
             )}
             {stopLossLevel !== null && (
               <span className="inline-flex items-center gap-1 text-[#EA8A97]">
-                <span className="h-1.5 w-3 rounded-full bg-[#E05D6F]" />
+                <span className="h-1.5 w-2.5 rounded-full bg-[#E05D6F]" />
                 <span>SL {formatPriceString(stopLossLevel, instrument.priceDecimals)}</span>
               </span>
             )}
             {takeProfitLevel !== null && (
               <span className="inline-flex items-center gap-1 text-[#66D2A9]">
-                <span className="h-1.5 w-3 rounded-full bg-[#34C38F]" />
+                <span className="h-1.5 w-2.5 rounded-full bg-[#34C38F]" />
                 <span>TP {formatPriceString(takeProfitLevel, instrument.priceDecimals)}</span>
               </span>
             )}
@@ -443,20 +533,14 @@ export function TradingViewChart({
         </div>
       )}
 
-      {/* Chart canvas / widget viewport */}
+      {/* Chart canvas / widget viewport filling the exact remaining card height */}
       {!collapsed && (
-        <div className="relative min-h-[420px] flex-1 bg-[#110D1C] lg:min-h-[580px]">
+        <div className="relative min-h-0 flex-1 bg-[#110D1C]">
           {chartEngine === 'levels' ? (
             <>
               <div ref={lwContainerRef} className="absolute inset-0 h-full w-full" />
-              <div className="pointer-events-none absolute bottom-2 left-3 z-10 flex items-center gap-2 rounded-md bg-[#0E0B18]/80 px-2 py-1 text-[10px] text-[#7D729C]">
-                <span>TradingView Lightweight Charts</span>
-                {candleProvider && (
-                  <>
-                    <span>·</span>
-                    <span>{candleProvider}</span>
-                  </>
-                )}
+              <div className="pointer-events-none absolute top-2 left-2.5 z-10 flex items-center gap-1.5 rounded-md border border-[#241D37]/80 bg-[#0E0B18]/75 px-2 py-0.5 text-[10px] text-[#8B7FAE] backdrop-blur-xs">
+                <span>{candleProvider || 'Market Feed'}</span>
               </div>
             </>
           ) : (

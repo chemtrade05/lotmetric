@@ -75,7 +75,7 @@ export const ru: TranslationDictionary = {
     contractSize: 'Размер контракта (ед. в 1 лоте)',
     contractSizeTooltip:
       'Количество базового актива в 1.00 стандартном лоте. Форекс обычно = 100 000, золото XAU/USD = 100 унций, крипто/индексы/акции часто = 1 (иногда 10 или 20). Проверяется в MT4/MT5: Обзор рынка → правый клик → Спецификация → Размер контракта.',
-    contractPresetsLabel: 'Типовые у брокеров:',
+    contractPresetsLabel: 'Контракт:',
     takeProfitSection: 'Take Profit и Risk / Reward',
     takeProfitTooltip:
       'Опциональный расчёт целевой цены фиксации прибыли и соотношения риск/прибыль (R:R).',
@@ -116,7 +116,7 @@ export const ru: TranslationDictionary = {
     targetPrice: 'Цена TP',
     potentialProfit: 'Потенциальная прибыль',
     rrLadderTitle: 'Ориентиры по R:R',
-    copySummary: 'Скопировать расчёт',
+    copySummary: 'Копировать',
     copied: 'Скопировано',
     shareLink: 'Ссылка',
     linkCopied: 'Ссылка скопирована',

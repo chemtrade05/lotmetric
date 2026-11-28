@@ -3,8 +3,21 @@ import type { Instrument, LiveQuote } from '../types/trading';
 
 const QUOTE_CACHE_KEY = 'lotmetric_quote_cache_v1';
 const MATRIX_CACHE_KEY = 'lotmetric_fx_matrix_v1';
-const QUOTE_TTL_MS = 25_000;
+const QUOTE_TTL_MS = 8_000;
 const MATRIX_TTL_MS = 5 * 60_000;
+
+/**
+ * Traditional OTC markets (Forex, Metals, Indices, Equities) close Friday 22:00 UTC
+ * and reopen Sunday 22:00 UTC. Crypto trades 24/7.
+ */
+export function isTraditionalMarketClosedWeekend(now = new Date()): boolean {
+  const day = now.getUTCDay(); // 0 = Sun, 5 = Fri, 6 = Sat
+  const hour = now.getUTCHours();
+  if (day === 6) return true;
+  if (day === 5 && hour >= 22) return true;
+  if (day === 0 && hour < 22) return true;
+  return false;
+}
 
 interface CachedMatrix {
   rates: Record<string, number>;
@@ -211,12 +224,14 @@ async function fetchGoldApiQuote(instrument: Instrument): Promise<LiveQuote | nu
 }
 
 async function fetchProxyQuote(instrument: Instrument): Promise<LiveQuote | null> {
-  if (!instrument.yahooSymbol) return null;
+  const params = new URLSearchParams();
+  if (instrument.yahooSymbol) params.set('symbol', instrument.yahooSymbol);
+  if (instrument.tradingViewSymbol) params.set('tv', instrument.tradingViewSymbol);
+  if (instrument.biquoteSymbol) params.set('bq', instrument.biquoteSymbol);
+  if (!params.toString()) return null;
+
   try {
-    const res = await fetchWithTimeout(
-      `/api/quote?symbol=${encodeURIComponent(instrument.yahooSymbol)}`,
-      6000,
-    );
+    const res = await fetchWithTimeout(`/api/quote?${params.toString()}`, 6000);
     if (!res.ok) return null;
     const data = (await res.json()) as {
       price?: number;
@@ -233,7 +248,7 @@ async function fetchProxyQuote(instrument: Instrument): Promise<LiveQuote | null
       changePercent: typeof data.changePercent === 'number' ? data.changePercent : undefined,
       timestamp: Date.now(),
       freshness: 'live',
-      provider: 'Market Feed',
+      provider: data.source || 'Market Feed',
     };
   } catch {
     return null;
@@ -358,7 +373,7 @@ export interface CandleSeriesResponse {
 }
 
 const candleCache = new Map<string, { data: CandleSeriesResponse; ts: number }>();
-const CANDLE_TTL_MS = 60_000;
+const CANDLE_TTL_MS = 20_000;
 
 function aggregateHourlyTo4h(hourly: CandleBar[]): CandleBar[] {
   const buckets = new Map<number, CandleBar>();
@@ -474,10 +489,8 @@ export async function fetchInstrumentCandles(
     }
   }
 
-  // 2. Yahoo intraday/daily candles via our Edge-cached /api/quote proxy
-  if (instrument.yahooSymbol) {
-    const yahooInterval =
-      timeframe === '15m' ? '15m' : timeframe === '1d' ? '1d' : '1h';
+  // 2. Broker-grade MT5 candles (Biquote) with Yahoo fallback via /api/quote proxy
+  if (instrument.biquoteSymbol || instrument.yahooSymbol) {
     const yahooRange =
       timeframe === '15m'
         ? '5d'
@@ -486,20 +499,26 @@ export async function fetchInstrumentCandles(
           : timeframe === '4h'
             ? '1mo'
             : '6mo';
+    const params = new URLSearchParams({
+      interval: timeframe,
+      range: yahooRange,
+      candles: '1',
+    });
+    if (instrument.yahooSymbol) params.set('symbol', instrument.yahooSymbol);
+    if (instrument.biquoteSymbol) params.set('bq', instrument.biquoteSymbol);
+
     try {
-      const res = await fetchWithTimeout(
-        `/api/quote?symbol=${encodeURIComponent(instrument.yahooSymbol)}&interval=${yahooInterval}&range=${yahooRange}&candles=1`,
-        7000,
-      );
+      const res = await fetchWithTimeout(`/api/quote?${params.toString()}`, 7000);
       if (res.ok) {
-        const data = (await res.json()) as { candles?: CandleBar[] };
+        const data = (await res.json()) as { candles?: CandleBar[]; source?: string };
         if (Array.isArray(data.candles) && data.candles.length >= 10) {
+          const isMt5 = data.source === 'MT5 Broker Feed';
           const candles =
-            timeframe === '4h' ? aggregateHourlyTo4h(data.candles) : data.candles;
+            !isMt5 && timeframe === '4h' ? aggregateHourlyTo4h(data.candles) : data.candles;
           const response: CandleSeriesResponse = {
             candles,
             isLive: true,
-            provider: 'Market Feed',
+            provider: data.source || 'Market Feed',
           };
           candleCache.set(cacheKey, { data: response, ts: Date.now() });
           return response;

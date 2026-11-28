@@ -23,6 +23,7 @@ import type { GuideExampleItem } from './i18n/types';
 import {
   fetchInstrumentQuote,
   fetchUsdRateMatrix,
+  isTraditionalMarketClosedWeekend,
   subscribeCryptoLiveStream,
 } from './services/quotes';
 import type {
@@ -335,8 +336,10 @@ export function App() {
       }
     });
 
-    // Live WebSocket stream for Binance Crypto instruments
+    // Live WebSocket stream for Binance Crypto instruments; 12s live auto-polling during market hours for non-crypto
     let unsubscribe = () => {};
+    let pollTimer: number | null = null;
+
     if (instrument.quoteSource === 'binance' && instrument.binanceSymbol) {
       unsubscribe = subscribeCryptoLiveStream(
         instrument.binanceSymbol,
@@ -352,11 +355,19 @@ export function App() {
           });
         },
       );
+    } else if (!isTraditionalMarketClosedWeekend()) {
+      pollTimer = window.setInterval(() => {
+        if (cancelled || document.visibilityState !== 'visible') return;
+        fetchInstrumentQuote(instrument, usdRates, true).then((liveQ) => {
+          if (!cancelled) setQuote(liveQ);
+        });
+      }, 12_000);
     }
 
     return () => {
       cancelled = true;
       unsubscribe();
+      if (pollTimer !== null) window.clearInterval(pollTimer);
     };
   }, [instrument, usdRates]);
 
@@ -760,8 +771,8 @@ export function App() {
         <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:py-7">
           {activeTab === 'calculator' ? (
             <div className="space-y-6">
-              {/* Primary 2-column tool workspace: Calculator + Live TradingView Chart */}
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+              {/* Primary 2-column tool workspace: Calculator + Viewport-fitted Sticky Chart */}
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
                 <div className="lg:col-span-6">
                   <CalculatorPanel
                     instrument={instrument}
@@ -785,7 +796,7 @@ export function App() {
                   />
                 </div>
 
-                <div className="lg:col-span-6">
+                <div className="lg:col-span-6 lg:sticky lg:top-[72px]">
                   <TradingViewChart
                     instrument={instrument}
                     quote={quote}

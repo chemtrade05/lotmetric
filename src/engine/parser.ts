@@ -84,7 +84,7 @@ export function formatMoney(
     currencyCode === 'KZT' ||
     currencyCode === 'UAH';
 
-  return isPostfix ? `${formatted} ${currencySymbol}` : `${currencySymbol}${formatted}`;
+  return isPostfix ? `${formatted}\u00A0${currencySymbol}` : `${currencySymbol}${formatted}`;
 }
 
 export function formatPriceString(value: number, decimals: number): string {

@@ -796,8 +796,8 @@ describe('5. Parser & Formatter Edge Cases', () => {
     expect(formatPriceString(1.0934, 5)).toBe('1.09340');
     expect(formatPriceString(Number.NaN, 2)).toBe('');
     expect(formatMoney(1250.5, '$', 'USD', 'en', 2)).toBe('$1,250.50');
-    expect(formatMoney(1250.5, 'USDT', 'USDT', 'en', 2)).toBe('1,250.50 USDT');
-    expect(formatMoney(1250.5, '₽', 'RUB', 'en', 2)).toBe('1,250.50 ₽');
+    expect(formatMoney(1250.5, 'USDT', 'USDT', 'en', 2)).toBe('1,250.50\u00A0USDT');
+    expect(formatMoney(1250.5, '₽', 'RUB', 'en', 2)).toBe('1,250.50\u00A0₽');
     expect(formatMoney(Number.NaN, '$', 'USD', 'en', 2)).toBe('—');
   });
 });

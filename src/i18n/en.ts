@@ -75,7 +75,7 @@ export const en: TranslationDictionary = {
     contractSize: 'Contract Size (units per 1 lot)',
     contractSizeTooltip:
       'Units of base asset in 1.00 standard lot. Forex is typically 100,000; Gold XAU/USD = 100 oz; Crypto/Indices/Stocks are often 1 (sometimes 10 or 20). Verify in MT4/MT5: Market Watch → Right-click → Specification → Contract Size.',
-    contractPresetsLabel: 'Common broker specs:',
+    contractPresetsLabel: 'Presets:',
     takeProfitSection: 'Take Profit & Risk / Reward',
     takeProfitTooltip:
       'Optional target price and potential return calculator based on R:R ratio or custom Take Profit price.',
@@ -116,7 +116,7 @@ export const en: TranslationDictionary = {
     targetPrice: 'TP Price',
     potentialProfit: 'Potential Profit',
     rrLadderTitle: 'R-Multiple Ladder',
-    copySummary: 'Copy Summary',
+    copySummary: 'Copy',
     copied: 'Copied',
     shareLink: 'Share',
     linkCopied: 'Link copied',

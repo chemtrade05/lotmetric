@@ -517,8 +517,8 @@ export function CalculatorPanel({
           </div>
 
           {instrument.contractPresets && instrument.contractPresets.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5 pb-1">
-              <span className="mr-1 text-[11px] text-[#7E739C]">
+            <div className="flex flex-wrap items-center gap-1.5 pb-1.5">
+              <span className="mr-0.5 text-[11px] whitespace-nowrap text-[#7E739C]">
                 {t.form.contractPresetsLabel}
               </span>
               {instrument.contractPresets.map((preset) => {
@@ -529,7 +529,7 @@ export function CalculatorPanel({
                     key={preset}
                     type="button"
                     onClick={() => onUpdateField('contractSize', presetStr)}
-                    className={`rounded-[8px] border px-2.5 py-1.5 font-mono text-xs font-semibold transition-colors ${
+                    className={`rounded-[8px] border px-2 py-1 font-mono text-[11px] font-semibold whitespace-nowrap transition-colors ${
                       active
                         ? 'border-[#8B6CE8] bg-[#241B40] text-[#F3F0FA]'
                         : 'border-[#29213E] bg-[#100D1A] text-[#9A8EB9] hover:border-[#413464] hover:text-[#E5DFF6]'
