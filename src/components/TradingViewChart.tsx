@@ -58,6 +58,13 @@ interface ContextMenuState {
   y: number;
 }
 
+interface CandleDataset {
+  instrumentId: string;
+  timeframe: ChartTimeframe;
+  bars: CandleBar[];
+  provider: string;
+}
+
 const TIMEFRAMES: ChartTimeframe[] = ['15m', '1h', '4h', '1d'];
 const HIT_RADIUS_PX = 10;
 
@@ -127,9 +134,14 @@ export function TradingViewChart({
   const [chartEngine, setChartEngine] = useState<'levels' | 'tv-widget'>('levels');
   const [timeframe, setTimeframe] = useState<ChartTimeframe>('1h');
   const [collapsed, setCollapsed] = useState(false);
-  const [candles, setCandles] = useState<CandleBar[]>([]);
+  const [candleDataset, setCandleDataset] = useState<CandleDataset>({
+    instrumentId: '',
+    timeframe: '1h',
+    bars: [],
+    provider: '',
+  });
   const [loadingCandles, setLoadingCandles] = useState(false);
-  const [candleProvider, setCandleProvider] = useState<string>('');
+  const [chartGeneration, setChartGeneration] = useState(0);
 
   // Interactive level drag & independent lock state for SL/TP and Entry
   const [levelsLocked, setLevelsLocked] = useState(false);
@@ -143,6 +155,7 @@ export function TradingViewChart({
   const viewportRef = useRef<HTMLDivElement>(null);
   const chartApiRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const seriesHydratedRef = useRef(false);
 
   // Persistent price line handles (updated in-place with applyOptions for 60fps dragging)
   const entryLineRef = useRef<IPriceLine | null>(null);
@@ -151,7 +164,8 @@ export function TradingViewChart({
 
   const tvWidgetContainerRef = useRef<HTMLDivElement>(null);
 
-  // Latest values stored in refs for pointer handlers without re-mounting chart
+  // Latest values stored in refs so pointer handlers and chart mount never depend on locale
+  const localeRef = useRef<Locale>(locale);
   const entryLevelRef = useRef<number | null>(entryLevel);
   const slLevelRef = useRef<number | null>(stopLossLevel);
   const tpLevelRef = useRef<number | null>(takeProfitLevel);
@@ -162,6 +176,7 @@ export function TradingViewChart({
   const onDragSlRef = useRef(onDragStopLoss);
   const onDragTpRef = useRef(onDragTakeProfit);
 
+  localeRef.current = locale;
   entryLevelRef.current = entryLevel;
   slLevelRef.current = stopLossLevel;
   tpLevelRef.current = takeProfitLevel;
@@ -172,6 +187,16 @@ export function TradingViewChart({
   onDragTpRef.current = onDragTakeProfit;
 
   const anchorPrice = quote?.price ?? instrument.fallbackPrice;
+  const anchorPriceRef = useRef<number>(anchorPrice);
+  anchorPriceRef.current = anchorPrice;
+
+  const isCurrentDataset =
+    candleDataset.instrumentId === instrument.id &&
+    candleDataset.timeframe === timeframe &&
+    candleDataset.bars.length > 0;
+  const candles = isCurrentDataset ? candleDataset.bars : [];
+  const candleProvider = isCurrentDataset ? candleDataset.provider : '';
+
   const isWeekendClosed =
     instrument.category !== 'crypto' && isTraditionalMarketClosedWeekend();
 
@@ -192,23 +217,26 @@ export function TradingViewChart({
 
   // 1. Fetch broker-grade OHLC candles when instrument or timeframe changes
   useEffect(() => {
-    if (chartEngine !== 'levels' || collapsed) return;
     let cancelled = false;
     setLoadingCandles(true);
 
-    fetchInstrumentCandles(instrument, timeframe, anchorPrice).then((res) => {
+    fetchInstrumentCandles(instrument, timeframe, anchorPriceRef.current).then((res) => {
       if (cancelled) return;
-      setCandles(res.candles);
-      setCandleProvider(res.provider);
+      setCandleDataset({
+        instrumentId: instrument.id,
+        timeframe,
+        bars: res.candles,
+        provider: res.provider,
+      });
       setLoadingCandles(false);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [instrument, timeframe, chartEngine, collapsed]);
+  }, [instrument, timeframe]);
 
-  // 2. Mount TradingView Lightweight Charts canvas instance
+  // 2. Mount TradingView Lightweight Charts canvas instance (does NOT remount on locale changes!)
   useEffect(() => {
     const container = lwContainerRef.current;
     if (!container || chartEngine !== 'levels' || collapsed) return;
@@ -216,6 +244,7 @@ export function TradingViewChart({
     const minMove = Number(
       (1 / Math.pow(10, instrument.priceDecimals)).toFixed(instrument.priceDecimals),
     );
+    const initLocale = localeRef.current;
 
     const chart = createChart(container, {
       width: container.clientWidth || 560,
@@ -227,10 +256,10 @@ export function TradingViewChart({
         fontSize: 11,
       },
       localization: {
-        locale: locale === 'ru' ? 'ru-RU' : 'en-US',
+        locale: initLocale === 'ru' ? 'ru-RU' : 'en-US',
         timeFormatter: (time: Time) =>
           typeof time === 'number'
-            ? formatLocalTime(time, locale, timeframe !== '1d')
+            ? formatLocalTime(time, localeRef.current, timeframe !== '1d')
             : String(time),
       },
       grid: {
@@ -257,7 +286,7 @@ export function TradingViewChart({
         timeVisible: timeframe !== '1d',
         secondsVisible: false,
         tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
-          formatAxisTick(time, tickMarkType, locale),
+          formatAxisTick(time, tickMarkType, localeRef.current),
       },
     });
 
@@ -276,9 +305,11 @@ export function TradingViewChart({
 
     chartApiRef.current = chart;
     seriesRef.current = series;
+    seriesHydratedRef.current = false;
     entryLineRef.current = null;
     slLineRef.current = null;
     tpLineRef.current = null;
+    setChartGeneration((g) => g + 1);
 
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
@@ -292,6 +323,7 @@ export function TradingViewChart({
 
     return () => {
       resizeObserver.disconnect();
+      seriesHydratedRef.current = false;
       entryLineRef.current = null;
       slLineRef.current = null;
       tpLineRef.current = null;
@@ -299,16 +331,47 @@ export function TradingViewChart({
       chartApiRef.current = null;
       chart.remove();
     };
-  }, [instrument.id, instrument.priceDecimals, timeframe, locale, chartEngine, collapsed]);
+  }, [instrument.id, instrument.priceDecimals, timeframe, chartEngine, collapsed]);
 
-  // 3. Push OHLC bars and frame recent 85 candles clearly
+  // 2b. Update axis date/time localization in-place on language toggle without destroying candles
+  useEffect(() => {
+    const chart = chartApiRef.current;
+    if (!chart || chartEngine !== 'levels' || collapsed) return;
+
+    chart.applyOptions({
+      localization: {
+        locale: locale === 'ru' ? 'ru-RU' : 'en-US',
+        timeFormatter: (time: Time) =>
+          typeof time === 'number'
+            ? formatLocalTime(time, locale, timeframe !== '1d')
+            : String(time),
+      },
+      timeScale: {
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatAxisTick(time, tickMarkType, locale),
+      },
+    });
+  }, [locale, timeframe, chartEngine, collapsed, chartGeneration]);
+
+  // 3. Push OHLC bars whenever dataset updates OR a fresh chart instance mounts
   useEffect(() => {
     const series = seriesRef.current;
     const chart = chartApiRef.current;
-    if (!series || !chart || candles.length === 0) return;
+    if (
+      !series ||
+      !chart ||
+      chartEngine !== 'levels' ||
+      collapsed ||
+      candleDataset.instrumentId !== instrument.id ||
+      candleDataset.timeframe !== timeframe ||
+      candleDataset.bars.length === 0
+    ) {
+      return;
+    }
 
+    const bars = candleDataset.bars;
     series.setData(
-      candles.map((bar) => ({
+      bars.map((bar) => ({
         time: bar.time as UTCTimestamp,
         open: bar.open,
         high: bar.high,
@@ -316,21 +379,34 @@ export function TradingViewChart({
         close: bar.close,
       })),
     );
-    if (candles.length > 90) {
+    seriesHydratedRef.current = true;
+
+    if (bars.length > 90) {
       chart.timeScale().setVisibleLogicalRange({
-        from: candles.length - 85,
-        to: candles.length + 4,
+        from: bars.length - 85,
+        to: bars.length + 4,
       });
     } else {
       chart.timeScale().fitContent();
     }
-  }, [candles]);
+  }, [candleDataset, chartGeneration, instrument.id, timeframe, chartEngine, collapsed]);
 
-  // 4. Stream live tick updates into latest candle
+  // 4. Stream live tick updates into latest candle ONLY after full candle history is hydrated
   useEffect(() => {
     const series = seriesRef.current;
-    if (!series || !quote || candles.length === 0 || chartEngine !== 'levels') return;
-    const last = candles[candles.length - 1];
+    if (
+      !series ||
+      !seriesHydratedRef.current ||
+      !quote ||
+      chartEngine !== 'levels' ||
+      collapsed ||
+      candleDataset.instrumentId !== instrument.id ||
+      candleDataset.timeframe !== timeframe ||
+      candleDataset.bars.length === 0
+    ) {
+      return;
+    }
+    const last = candleDataset.bars[candleDataset.bars.length - 1];
     if (Math.abs(quote.price - last.close) / last.close < 0.08) {
       series.update({
         time: last.time as UTCTimestamp,
@@ -340,7 +416,7 @@ export function TradingViewChart({
         close: quote.price,
       });
     }
-  }, [quote?.price, candles, chartEngine]);
+  }, [quote?.price, candleDataset, chartGeneration, instrument.id, timeframe, chartEngine, collapsed]);
 
   // 5. Create / smoothly update Entry, SL, and TP horizontal price lines in-place
   useEffect(() => {
@@ -421,8 +497,10 @@ export function TradingViewChart({
     draggingTarget,
     levelsLocked,
     entryDragMode,
-    candles,
+    candleDataset,
+    chartGeneration,
     chartEngine,
+    collapsed,
   ]);
 
   // 6. Interactive pointer hit-testing & 60fps dragging for Entry, SL, and TP lines
