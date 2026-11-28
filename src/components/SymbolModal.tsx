@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, Star, X } from 'lucide-react';
 import { INSTRUMENTS } from '../data/instruments';
+import { formatPriceString } from '../engine/parser';
 import type { TranslationDictionary } from '../i18n/types';
 import type { Instrument, Locale, MarketCategory } from '../types/trading';
 
@@ -261,7 +262,7 @@ export function SymbolModal({
                     <span>
                       {t.modal.pipLabel}:{' '}
                       <strong className="font-medium text-[#C5BBE2]">
-                        {item.pipSize}
+                        {formatPriceString(item.pipSize, item.priceDecimals)}
                       </strong>
                     </span>
                     <span className="rounded bg-[#0E0C17] px-1.5 py-0.5 text-[#A79BC7]">

@@ -18,6 +18,15 @@ interface ResultsTrayProps {
   t: TranslationDictionary;
 }
 
+function getPipMoneyDecimals(value: number, baseDecimals: number): number {
+  const abs = Math.abs(value);
+  if (!Number.isFinite(abs) || abs === 0) return baseDecimals;
+  if (abs < 0.0001) return Math.max(baseDecimals, 6);
+  if (abs < 0.01) return Math.max(baseDecimals, 4);
+  if (abs < 0.1) return Math.max(baseDecimals, 3);
+  return baseDecimals;
+}
+
 export function ResultsTray({
   result,
   instrument,
@@ -55,7 +64,7 @@ export function ResultsTray({
       `${t.results.lotsLabel}: ${lotsText} (${unitsText} ${unitLabel})`,
       `${t.results.riskMoneyLabel}: ${riskMoneyText} (${riskPercentText})`,
       `${t.results.stopDistance}: ${formatNumber(result.stopLossPips, locale, 0, 1)} ${t.results.pipsUnit}`,
-      `${t.results.pipValuePosition}: ${formatMoney(result.pipValuePosition, acct.symbol, acct.code, locale, acct.decimals)}`,
+      `${t.results.pipValuePosition}: ${formatMoney(result.pipValuePosition, acct.symbol, acct.code, locale, getPipMoneyDecimals(result.pipValuePosition, acct.decimals))}`,
     ];
     if (entryPriceDisplay) {
       lines.splice(1, 0, `${t.form.entryPrice}: ${entryPriceDisplay}`);
@@ -204,14 +213,26 @@ export function ResultsTray({
           <div className="rounded-[10px] border border-[#221B35] bg-[#130F20] px-3 py-2.5">
             <div className="text-[11px] text-[#8478A6]">{t.results.pipValuePosition}</div>
             <div className="mt-0.5 font-mono text-xs font-semibold text-[#E5DFF5] tabular-nums">
-              {formatMoney(result.pipValuePosition, acct.symbol, acct.code, locale, acct.decimals)}
+              {formatMoney(
+                result.pipValuePosition,
+                acct.symbol,
+                acct.code,
+                locale,
+                getPipMoneyDecimals(result.pipValuePosition, acct.decimals),
+              )}
             </div>
           </div>
 
           <div className="rounded-[10px] border border-[#221B35] bg-[#130F20] px-3 py-2.5">
             <div className="text-[11px] text-[#8478A6]">{t.results.pipValueLot}</div>
             <div className="mt-0.5 font-mono text-xs font-semibold text-[#E5DFF5] tabular-nums">
-              {formatMoney(result.pipValuePerLot, acct.symbol, acct.code, locale, acct.decimals)}
+              {formatMoney(
+                result.pipValuePerLot,
+                acct.symbol,
+                acct.code,
+                locale,
+                getPipMoneyDecimals(result.pipValuePerLot, acct.decimals),
+              )}
             </div>
           </div>
 

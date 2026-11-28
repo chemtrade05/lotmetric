@@ -916,8 +916,8 @@ describe('7. Guide Worked Examples Parity (ru.ts & en.ts, 5/5)', () => {
     expect(roundTo(res.lots, 3)).toBe(0.4);
     expect(roundTo(res.units, 3)).toBe(40000);
     expect(roundTo(res.riskAmount, 2)).toBe(100);
-    expect(roundTo(res.pipValuePerLot, 2)).toBe(10);
-    expect(roundTo(res.pipValuePosition, 2)).toBe(4);
+    expect(roundTo(res.pipValuePerLot, 2)).toBe(1);
+    expect(roundTo(res.pipValuePosition, 2)).toBe(0.4);
     expect(roundTo(res.takeProfit.profitAccount!, 2)).toBe(200);
   });
 
@@ -982,6 +982,7 @@ describe('8. Instrument & Currency Catalog Invariants', () => {
 
       expect(CURRENCY_MAP[inst.quoteCurrency]).toBeDefined();
       expect(inst.pipSize).toBeGreaterThan(0);
+      expect(new Decimal(inst.pipSize).eq(new Decimal(10).pow(-inst.priceDecimals))).toBe(true);
       expect(inst.defaultContractSize).toBeGreaterThan(0);
       expect(inst.fallbackPrice).toBeGreaterThan(0);
       expect(inst.defaultStopLossPips).toBeGreaterThan(0);
@@ -991,8 +992,35 @@ describe('8. Instrument & Currency Catalog Invariants', () => {
       expect(inst.nameEn.trim().length).toBeGreaterThan(0);
     }
 
+    expect(INSTRUMENT_MAP.EURUSD.pipSize).toBe(0.00001);
+    expect(INSTRUMENT_MAP.USDJPY.pipSize).toBe(0.001);
+    expect(INSTRUMENT_MAP.XAUUSD.pipSize).toBe(0.01);
+    expect(INSTRUMENT_MAP.XAGUSD.pipSize).toBe(0.001);
+    expect(INSTRUMENT_MAP.BTCUSD.pipSize).toBe(0.01);
+    expect(INSTRUMENT_MAP.SOLUSD.pipSize).toBe(0.01);
+    expect(INSTRUMENT_MAP.AVAXUSD.pipSize).toBe(0.001);
+    expect(INSTRUMENT_MAP.DOGEUSD.pipSize).toBe(0.00001);
+    expect(INSTRUMENT_MAP.US30.pipSize).toBe(0.01);
+    expect(INSTRUMENT_MAP.JP225.pipSize).toBe(0.1);
+    expect(INSTRUMENT_MAP.AAPL.pipSize).toBe(0.01);
+
     expect(categories).toEqual(new Set(['forex', 'metals', 'crypto', 'indices', 'stocks']));
     expect(Object.keys(INSTRUMENT_MAP)).toHaveLength(INSTRUMENTS.length);
+  });
+
+  it('5-digit pip mode (500 pips x 0.00001) equals 4-digit pip mode (50 pips x 0.0001) identically', () => {
+    const fiveDigit = calculatePositionSize(
+      makeInput({ stopLossPips: '500', pipSize: '0.00001' }),
+    );
+    const fourDigit = calculatePositionSize(
+      makeInput({ stopLossPips: '50', pipSize: '0.0001' }),
+    );
+    expect(fiveDigit.valid).toBe(true);
+    expect(fourDigit.valid).toBe(true);
+    expect(fiveDigit.lots).toBe(fourDigit.lots);
+    expect(fiveDigit.units).toBe(fourDigit.units);
+    expect(fiveDigit.riskAmount).toBe(fourDigit.riskAmount);
+    expect(roundTo(fiveDigit.pipValuePerLot, 4)).toBe(1);
   });
 
   it('enforces unique currency codes and positive fallback USD rates for all account currencies', () => {
