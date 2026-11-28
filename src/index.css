@@ -51,6 +51,34 @@
   ::-webkit-scrollbar-thumb:hover {
     background: #3f3360;
   }
+  ::-webkit-scrollbar-corner {
+    background: #0d0a15;
+  }
+}
+
+/* Slim dark-plum horizontal scrollbar with clean breathing room for modal category rail */
+@supports not selector(::-webkit-scrollbar) {
+  .modal-tabs-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #362c54 #100d1a;
+  }
+}
+.modal-tabs-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+.modal-tabs-scroll::-webkit-scrollbar-track {
+  background: #100d1a;
+  margin-inline: 16px;
+}
+.modal-tabs-scroll::-webkit-scrollbar-thumb {
+  background: #362c54;
+  border-radius: 999px;
+}
+.modal-tabs-scroll::-webkit-scrollbar-thumb:hover {
+  background: #52437d;
+}
+.modal-tabs-scroll::-webkit-scrollbar-corner {
+  background: #100d1a;
 }
 
 .tabular-nums {

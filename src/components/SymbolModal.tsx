@@ -119,7 +119,7 @@ export function SymbolModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center bg-[#06040C]/82 px-3 pt-12 pb-6 backdrop-blur-sm sm:pt-16"
+      className="fixed inset-0 z-[100] flex items-start justify-center bg-[#06040C]/82 px-3 pt-5 pb-5 backdrop-blur-sm sm:pt-10 lg:pt-14"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -128,10 +128,10 @@ export function SymbolModal({
         role="dialog"
         aria-modal="true"
         aria-label={t.nav.searchHint}
-        className="flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-[16px] border border-[#32284E] bg-[#14111F] shadow-[0_24px_64px_rgba(3,2,8,0.85)]"
+        className="flex max-h-[86vh] w-full max-w-[800px] flex-col overflow-hidden rounded-[16px] border border-[#32284E] bg-[#14111F] shadow-[0_24px_64px_rgba(3,2,8,0.85)] sm:max-h-[82vh]"
       >
         {/* Search header */}
-        <div className="flex items-center gap-3 border-b border-[#251E39] px-4 py-3.5">
+        <div className="flex shrink-0 items-center gap-3 border-b border-[#251E39] px-4 py-3.5">
           <Search className="h-4 w-4 shrink-0 text-[#8B6CE8]" />
           <input
             ref={inputRef}
@@ -162,31 +162,33 @@ export function SymbolModal({
         </div>
 
         {/* Category tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[#231C36] bg-[#100D1A] px-4 py-2.5">
-          {tabs.map((tab) => {
-            const active = activeTab === tab;
-            return (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                className={`shrink-0 rounded-[8px] px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-[#8B6CE8] text-white'
-                    : 'bg-[#191528] text-[#9A8FB9] hover:bg-[#221B36] hover:text-[#E5DEF8]'
-                }`}
-              >
-                {t.categories[tab]}
-                {tab === 'favorites' && favorites.length > 0 && (
-                  <span className="ml-1 opacity-75">({favorites.length})</span>
-                )}
-              </button>
-            );
-          })}
+        <div className="shrink-0 border-b border-[#231C36] bg-[#100D1A]">
+          <div className="modal-tabs-scroll flex items-center gap-2 overflow-x-auto overflow-y-hidden px-4 pt-3.5 pb-4 md:flex-wrap md:overflow-x-visible md:py-3.5">
+            {tabs.map((tab) => {
+              const active = activeTab === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`shrink-0 whitespace-nowrap rounded-[8px] px-2.5 py-1.5 text-xs font-semibold leading-none transition-colors ${
+                    active
+                      ? 'bg-[#8B6CE8] text-white'
+                      : 'bg-[#191528] text-[#9A8FB9] hover:bg-[#221B36] hover:text-[#E5DEF8]'
+                  }`}
+                >
+                  {t.categories[tab]}
+                  {tab === 'favorites' && favorites.length > 0 && (
+                    <span className="ml-1 opacity-75">({favorites.length})</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Symbol list */}
-        <div className="flex-1 overflow-y-auto divide-y divide-[#1D172E]">
+        <div className="min-h-0 flex-1 divide-y divide-[#1D172E] overflow-y-auto">
           {filtered.length === 0 ? (
             <div className="px-6 py-12 text-center text-sm text-[#7C729B]">
               {t.modal.noResults}
@@ -273,7 +275,7 @@ export function SymbolModal({
         </div>
 
         {/* Footer hint */}
-        <div className="flex items-center justify-between border-t border-[#221C35] bg-[#100D1A] px-4 py-2 text-[11px] text-[#756A94]">
+        <div className="flex shrink-0 items-center justify-between border-t border-[#221C35] bg-[#100D1A] px-4 py-2 text-[11px] text-[#756A94]">
           <span>{t.modal.keyboardHint}</span>
           <span className="font-mono">{filtered.length}</span>
         </div>
