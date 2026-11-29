@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   Crown,
   Lock,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { SITE_CONFIG } from '../config/site';
 import { useAuth } from '../context/AuthContext';
@@ -317,7 +317,6 @@ export function PricingPage({ locale, onNavigate, onOpenAuth }: PricingPageProps
                 onClick={handleUpgrade}
                 className="flex h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-[#8B6CE8] text-sm font-semibold text-white transition-colors hover:bg-[#9D82EE] disabled:opacity-55"
               >
-                <Sparkles className="h-4 w-4" />
                 <span>
                   {!user
                     ? isRu
@@ -343,6 +342,7 @@ export function PricingPage({ locale, onNavigate, onOpenAuth }: PricingPageProps
                             ? 'Выбрать Pro · $42/год'
                             : 'Choose Pro · $42/yr'}
                 </span>
+                <ArrowRight className="h-4 w-4" />
               </button>
             )}
           </div>

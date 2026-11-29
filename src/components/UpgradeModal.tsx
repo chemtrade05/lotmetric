@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Crown, Layers, Shield, Sparkles, X, Zap } from 'lucide-react';
+import { Check, Crown, EyeOff, Layers, Shield, X, Zap } from 'lucide-react';
 import { SITE_CONFIG } from '../config/site';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saasApi } from '../services/api';
@@ -70,7 +70,7 @@ export function UpgradeModal({
           desc: 'Единая полоска ордера (Лоты · Вход · SL · TP) — копирование чистого числа в 1 клик или двойным нажатием без лишних иконок.',
         },
         {
-          icon: Sparkles,
+          icon: EyeOff,
           title: 'Чистый интерфейс без рекламы',
           desc: 'Все рекламные баннеры и партнёрские карточки полностью скрываются после активации подписки.',
         },
@@ -92,7 +92,7 @@ export function UpgradeModal({
           desc: 'Unified order ticket strip (Lots · Entry · SL · TP) copying clean dot-decimal figures ready to paste straight into your broker.',
         },
         {
-          icon: Sparkles,
+          icon: EyeOff,
           title: '100% Ad-Free Workspace',
           desc: 'Display ads and sponsored broker cards vanish completely across all devices.',
         },
