@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck, User, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -38,23 +38,31 @@ export function AuthModal({
   const [info, setInfo] = useState<string | null>(null);
 
   const isRu = locale === 'ru';
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
+  // Initialize tab and clear sensitive password ONLY when modal opens or resetToken changes
   useEffect(() => {
     if (!open) return;
     setMode(resetToken ? 'reset' : initialMode);
     setError(null);
     setInfo(null);
     setPassword('');
+  }, [open, initialMode, resetToken]);
+
+  // Decoupled Escape & body scroll lock so live quote ticks in App never reset form state
+  useEffect(() => {
+    if (!open) return;
     document.body.classList.add('modal-open');
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.classList.remove('modal-open');
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, initialMode, resetToken, onClose]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 

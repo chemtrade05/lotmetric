@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Crown, EyeOff, Layers, Shield, X, Zap } from 'lucide-react';
 import { SITE_CONFIG } from '../config/site';
@@ -35,20 +35,22 @@ export function UpgradeModal({
   const [notice, setNotice] = useState<string | null>(null);
 
   const isRu = locale === 'ru';
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
     setNotice(null);
     document.body.classList.add('modal-open');
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.classList.remove('modal-open');
       window.removeEventListener('keydown', onKey);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 
