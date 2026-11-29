@@ -16,7 +16,7 @@ export function BrokerComparison({
   locale,
   t,
 }: BrokerComparisonProps) {
-  if (isPro || config.mode === 'clean' || config.brokers.length === 0) {
+  if (isPro || !config.showBrokers || config.brokers.length === 0) {
     return null;
   }
 

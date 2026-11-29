@@ -17,6 +17,7 @@ export interface BrokerPartnerCard {
 export interface MonetizationConfig {
   mode: MonetizationMode;
   adsenseClient: string;
+  showBrokers: boolean;
   slots: {
     leaderboard: string;
     companion: string;
@@ -41,13 +42,17 @@ function resolveMode(): MonetizationMode {
   if (raw === 'clean' || raw === 'demo' || raw === 'live') {
     return raw;
   }
-  return 'demo';
+  const hasAdsense = Boolean(import.meta.env.VITE_ADSENSE_CLIENT);
+  return hasAdsense ? 'live' : 'clean';
 }
 
 export function getMonetizationConfig(): MonetizationConfig {
+  const mode = resolveMode();
+  const explicitBrokers = import.meta.env.VITE_SHOW_AFFILIATE_BROKERS === '1';
   return {
-    mode: resolveMode(),
+    mode,
     adsenseClient: (import.meta.env.VITE_ADSENSE_CLIENT as string | undefined) ?? '',
+    showBrokers: mode === 'demo' || (mode === 'live' && explicitBrokers),
     slots: {
       leaderboard: (import.meta.env.VITE_ADSENSE_SLOT_LEADERBOARD as string | undefined) ?? '',
       companion: (import.meta.env.VITE_ADSENSE_SLOT_COMPANION as string | undefined) ?? '',
