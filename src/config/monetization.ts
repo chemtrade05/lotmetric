@@ -25,6 +25,9 @@ export interface MonetizationConfig {
   brokers: BrokerPartnerCard[];
 }
 
+const DEFAULT_ADSENSE_CLIENT = 'ca-pub-3619537630762529';
+const DEFAULT_ADSENSE_SLOT_LEADERBOARD = '9041892160';
+
 function resolveMode(): MonetizationMode {
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
@@ -42,19 +45,24 @@ function resolveMode(): MonetizationMode {
   if (raw === 'clean' || raw === 'demo' || raw === 'live') {
     return raw;
   }
-  const hasAdsense = Boolean(import.meta.env.VITE_ADSENSE_CLIENT);
-  return hasAdsense ? 'live' : 'clean';
+  return 'live';
 }
 
 export function getMonetizationConfig(): MonetizationConfig {
   const mode = resolveMode();
   const explicitBrokers = import.meta.env.VITE_SHOW_AFFILIATE_BROKERS === '1';
+  const adsenseClient =
+    (import.meta.env.VITE_ADSENSE_CLIENT as string | undefined) || DEFAULT_ADSENSE_CLIENT;
+  const leaderboardSlot =
+    (import.meta.env.VITE_ADSENSE_SLOT_LEADERBOARD as string | undefined) ||
+    DEFAULT_ADSENSE_SLOT_LEADERBOARD;
+
   return {
     mode,
-    adsenseClient: (import.meta.env.VITE_ADSENSE_CLIENT as string | undefined) ?? '',
+    adsenseClient,
     showBrokers: mode === 'demo' || (mode === 'live' && explicitBrokers),
     slots: {
-      leaderboard: (import.meta.env.VITE_ADSENSE_SLOT_LEADERBOARD as string | undefined) ?? '',
+      leaderboard: leaderboardSlot,
       companion: (import.meta.env.VITE_ADSENSE_SLOT_COMPANION as string | undefined) ?? '',
     },
     brokers: [
