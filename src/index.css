@@ -118,3 +118,8 @@ body.modal-open .tv-iframe-host {
   cursor: ns-resize !important;
   user-select: none !important;
 }
+
+/* Official Google AdSense rule: never show blank white boxes for unfilled ad slots */
+ins.adsbygoogle[data-ad-status="unfilled"] {
+  display: none !important;
+}
