@@ -1,6 +1,9 @@
-import { Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Crown, LogOut, MailWarning, Search, User } from 'lucide-react';
 import { SITE_CONFIG } from '../config/site';
+import { useAuth } from '../context/AuthContext';
 import { formatPriceString } from '../engine/parser';
+import { saasApi } from '../services/api';
 import type { TranslationDictionary } from '../i18n/types';
 import type { Instrument, LiveQuote, Locale } from '../types/trading';
 
@@ -12,6 +15,8 @@ interface HeaderProps {
   instrument: Instrument;
   quote: LiveQuote | null;
   onOpenSymbolModal: () => void;
+  onOpenAuth: (mode: 'login' | 'register') => void;
+  onOpenUpgrade: () => void;
   t: TranslationDictionary;
 }
 
@@ -23,10 +28,46 @@ export function Header({
   instrument,
   quote,
   onOpenSymbolModal,
+  onOpenAuth,
+  onOpenUpgrade,
   t,
 }: HeaderProps) {
+  const { user, isPro, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  const menuRef = useRef<HTMLDivElement>(null);
+
   const delta = quote?.changePercent;
   const hasDelta = typeof delta === 'number' && Number.isFinite(delta);
+  const isRu = locale === 'ru';
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('keydown', onEsc);
+    };
+  }, [menuOpen]);
+
+  const handleResendVerification = async () => {
+    setResendState('sending');
+    try {
+      await saasApi.resendVerification(locale);
+      setResendState('sent');
+    } catch {
+      setResendState('idle');
+    }
+  };
 
   return (
     <header
@@ -152,6 +193,113 @@ export function Header({
               EN
             </button>
           </div>
+
+          {/* Account / Pro Auth Trigger */}
+          {user ? (
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-expanded={menuOpen}
+                className="flex h-[34px] items-center gap-2 rounded-[10px] border border-[#2F264A] bg-[#151124] px-2.5 text-xs font-semibold text-[#EFEAFD] transition-colors hover:border-[#4D3E78]"
+              >
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#241B3E] font-mono text-[11px] font-bold text-[#C5B4F6]">
+                  {user.nickname.charAt(0).toUpperCase()}
+                </span>
+                <span className="hidden max-w-[96px] truncate sm:inline">{user.nickname}</span>
+                {isPro && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-[#2A1F14] px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#E5B869]">
+                    PRO
+                  </span>
+                )}
+              </button>
+
+              {menuOpen && (
+                <div className="absolute right-0 z-50 mt-2 w-[248px] overflow-hidden rounded-[12px] border border-[#382C58] bg-[#161224] p-1.5 shadow-[0_18px_48px_rgba(4,2,10,0.88)]">
+                  <div className="border-b border-[#251E3B] px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-bold text-[#F3F0FA]">
+                        {user.nickname}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                          isPro
+                            ? 'bg-[#2A1F14] text-[#E5B869]'
+                            : 'bg-[#221B36] text-[#9E92BF]'
+                        }`}
+                      >
+                        {isPro ? 'Pro' : 'Free'}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 truncate text-[11px] text-[#887CA8]">{user.email}</div>
+                  </div>
+
+                  {!user.emailVerified && (
+                    <div className="my-1 rounded-[8px] border border-[#4D3B25] bg-[#211912] px-2.5 py-2 text-[11px] text-[#E9C480]">
+                      <div className="flex items-center gap-1.5 font-semibold">
+                        <MailWarning className="h-3.5 w-3.5 shrink-0" />
+                        <span>{isRu ? 'Почта не подтверждена' : 'Email not verified'}</span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={resendState !== 'idle'}
+                        onClick={handleResendVerification}
+                        className="mt-1 text-[10.5px] font-semibold text-[#F6D79A] underline hover:text-white disabled:opacity-60"
+                      >
+                        {resendState === 'sent'
+                          ? isRu
+                            ? 'Письмо отправлено'
+                            : 'Verification email sent'
+                          : isRu
+                            ? 'Отправить письмо повторно'
+                            : 'Resend verification email'}
+                      </button>
+                    </div>
+                  )}
+
+                  {!isPro ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenUpgrade();
+                      }}
+                      className="mt-1 flex w-full items-center gap-2 rounded-[8px] bg-[#23193C] px-3 py-2 text-left text-xs font-semibold text-[#E8DEFF] transition-colors hover:bg-[#302252]"
+                    >
+                      <Crown className="h-3.5 w-3.5 text-[#E5B869]" />
+                      <span>{isRu ? 'Перейти на Pro ($5/мес)' : 'Upgrade to Pro ($5/mo)'}</span>
+                    </button>
+                  ) : (
+                    <div className="mt-1 flex items-center gap-2 rounded-[8px] px-3 py-1.5 text-[11px] text-[#66D2A9]">
+                      <Check className="h-3.5 w-3.5" />
+                      <span>{isRu ? 'Подписка Pro активна' : 'Pro subscription active'}</span>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setMenuOpen(false);
+                      await logout();
+                    }}
+                    className="mt-1 flex w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-xs font-medium text-[#B8AED4] transition-colors hover:bg-[#231B38] hover:text-[#F3F0FA]"
+                  >
+                    <LogOut className="h-3.5 w-3.5 text-[#8E82AF]" />
+                    <span>{isRu ? 'Выйти' : 'Sign out'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenAuth('login')}
+              className="inline-flex h-[34px] items-center gap-1.5 rounded-[10px] border border-[#2F264A] bg-[#151124] px-3 text-xs font-semibold text-[#E4DDF7] transition-colors hover:border-[#8B6CE8] hover:text-white"
+            >
+              <User className="h-3.5 w-3.5 text-[#9F84F2]" />
+              <span className="hidden sm:inline">{isRu ? 'Войти' : 'Sign in'}</span>
+            </button>
+          )}
         </div>
       </div>
 

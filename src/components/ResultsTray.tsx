@@ -1,7 +1,19 @@
-import { useState } from 'react';
-import { Check, Copy, Link2, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Crown,
+  Link2,
+  RotateCcw,
+  TrendingDown,
+  TrendingUp,
+  Zap,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { getCurrencyByCode } from '../data/currencies';
 import { formatMoney, formatNumber, formatPriceString } from '../engine/parser';
+import { formatTerminalLotValue, formatTerminalPriceValue } from '../services/api';
 import type { TranslationDictionary } from '../i18n/types';
 import type { CalculationResult, Instrument, Locale, RiskMode } from '../types/trading';
 import { InfoTooltip } from './InfoTooltip';
@@ -9,14 +21,21 @@ import { InfoTooltip } from './InfoTooltip';
 interface ResultsTrayProps {
   result: CalculationResult;
   instrument: Instrument;
+  priceDecimals: number;
   accountCurrency: string;
   riskMode: RiskMode;
   contractSizeDisplay: string;
   entryPriceDisplay: string;
+  entryLevel: number | null;
+  stopLossLevel: number | null;
+  dailyDrawdownPct?: string;
+  onOpenUpgrade: () => void;
   onReset: () => void;
   locale: Locale;
   t: TranslationDictionary;
 }
+
+type CopyFieldKey = 'lots' | 'entry' | 'sl' | 'tp';
 
 function getPipMoneyDecimals(value: number, baseDecimals: number): number {
   const abs = Math.abs(value);
@@ -30,16 +49,29 @@ function getPipMoneyDecimals(value: number, baseDecimals: number): number {
 export function ResultsTray({
   result,
   instrument,
+  priceDecimals,
   accountCurrency,
   riskMode,
   contractSizeDisplay,
   entryPriceDisplay,
+  entryLevel,
+  stopLossLevel,
+  dailyDrawdownPct = '',
+  onOpenUpgrade,
   onReset,
   locale,
   t,
 }: ResultsTrayProps) {
+  const { user, isPro, updateQuickCopyPrefs } = useAuth();
   const [copiedSummary, setCopiedSummary] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedField, setCopiedField] = useState<CopyFieldKey | null>(null);
+  const [toastValue, setToastValue] = useState<string | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+
+  const isRu = locale === 'ru';
+  const quickCopyOn = Boolean(isPro && user?.quickCopyEnabled);
+  const lotStep = user?.quickCopyLotStep ?? '0.01';
 
   const acct = getCurrencyByCode(accountCurrency);
   const unitLabel = locale === 'ru' ? instrument.unitLabelRu : instrument.unitLabelEn;
@@ -57,6 +89,73 @@ export function ResultsTray({
     ? `${formatNumber(result.riskPercent, locale, 2, 2)}%`
     : '—';
 
+  const rawLotsCopy = result.valid ? formatTerminalLotValue(result.lots, lotStep) : '';
+  const rawEntryCopy = formatTerminalPriceValue(entryLevel, priceDecimals);
+  const rawSlCopy = formatTerminalPriceValue(stopLossLevel, priceDecimals);
+  const rawTpCopy =
+    result.valid && result.takeProfit.enabled && result.takeProfit.valid
+      ? formatTerminalPriceValue(result.takeProfit.targetPrice, priceDecimals)
+      : '';
+
+  const dailyCapNum = Number(dailyDrawdownPct);
+  const exceedsDailyCap =
+    isPro &&
+    result.valid &&
+    Number.isFinite(dailyCapNum) &&
+    dailyCapNum > 0 &&
+    result.riskPercent > dailyCapNum;
+
+  const copyRawField = async (key: CopyFieldKey, value: string) => {
+    if (!quickCopyOn || !value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(key);
+      setToastValue(value);
+      window.setTimeout(() => {
+        setCopiedField((curr) => (curr === key ? null : curr));
+        setToastValue((curr) => (curr === value ? null : curr));
+      }, 1300);
+    } catch {
+      // ignore clipboard denial
+    }
+  };
+
+  const startLongPressCopy = (key: CopyFieldKey, value: string) => {
+    if (!quickCopyOn || !value) return;
+    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      void copyRawField(key, value);
+    }, 450);
+  };
+
+  const cancelLongPressCopy = () => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleToggleQuickCopy = async () => {
+    if (!isPro) {
+      onOpenUpgrade();
+      return;
+    }
+    try {
+      await updateQuickCopyPrefs({ quickCopyEnabled: !quickCopyOn });
+    } catch {
+      // ignore transient network error
+    }
+  };
+
+  const handleToggleLotStep = async (nextStep: '0.01' | 'exact') => {
+    if (!isPro || nextStep === lotStep) return;
+    try {
+      await updateQuickCopyPrefs({ quickCopyLotStep: nextStep });
+    } catch {
+      // ignore
+    }
+  };
+
   const handleCopySummary = async () => {
     if (!result.valid) return;
     const lines = [
@@ -72,7 +171,7 @@ export function ResultsTray({
     if (result.takeProfit.enabled && result.takeProfit.valid && result.takeProfit.profitAccount !== null) {
       const tpPriceStr =
         result.takeProfit.targetPrice !== null
-          ? formatPriceString(result.takeProfit.targetPrice, instrument.priceDecimals)
+          ? formatPriceString(result.takeProfit.targetPrice, priceDecimals)
           : '—';
       lines.push(
         `${t.results.tpSummaryTitle}: ${tpPriceStr} (1:${formatNumber(result.takeProfit.rrRatio ?? 0, locale, 1, 2)}) · +${formatMoney(
@@ -116,13 +215,52 @@ export function ResultsTray({
         </div>
       )}
 
+      {/* Prop-Firm Daily Drawdown Guardrail (Pro templates with daily cap) */}
+      {exceedsDailyCap && (
+        <div
+          role="alert"
+          className="mb-4 flex items-center gap-2 rounded-[10px] border border-[#5B4323] bg-[#241A10] px-3.5 py-2 text-xs font-medium text-[#EDBE6C]"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-[#E5A94C]" />
+          <span>
+            {isRu
+              ? `Риск сделки (${riskPercentText}) превышает дневной лимит шаблона (${dailyDrawdownPct}%).`
+              : `Trade risk (${riskPercentText}) exceeds this template's daily drawdown limit (${dailyDrawdownPct}%).`}
+          </span>
+        </div>
+      )}
+
       {/* Primary 3 KPI metrics (FXVerify-inspired dark summary tray) */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {/* Lots */}
-        <div className="rounded-[12px] border border-[#27203B] bg-[#151123] p-4">
-          <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-[#9D92BC]">
-            <span>{t.results.lotsLabel}</span>
-            <InfoTooltip text={t.results.lotsTooltip} label={t.results.lotsLabel} />
+        {/* Lots (supports invisible double-click / long-press copy in Pro Quick Copy mode) */}
+        <div
+          onDoubleClick={() => void copyRawField('lots', rawLotsCopy)}
+          onTouchStart={() => startLongPressCopy('lots', rawLotsCopy)}
+          onTouchEnd={cancelLongPressCopy}
+          onTouchMove={cancelLongPressCopy}
+          title={
+            quickCopyOn && rawLotsCopy
+              ? isRu
+                ? `Двойной клик для копирования лота (${rawLotsCopy})`
+                : `Double-click to copy lot size (${rawLotsCopy})`
+              : undefined
+          }
+          className={`rounded-[12px] border bg-[#151123] p-4 transition-colors ${
+            copiedField === 'lots'
+              ? 'border-[#34C38F]'
+              : quickCopyOn
+                ? 'cursor-copy border-[#2F254A] hover:border-[#6E56C4]'
+                : 'border-[#27203B]'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1.5 whitespace-nowrap text-xs font-medium text-[#9D92BC]">
+            <span className="flex items-center gap-1.5">
+              <span>{t.results.lotsLabel}</span>
+              <InfoTooltip text={t.results.lotsTooltip} label={t.results.lotsLabel} />
+            </span>
+            {copiedField === 'lots' && (
+              <span className="font-mono text-[10px] font-semibold text-[#34C38F]">✓</span>
+            )}
           </div>
           <div className="mt-1.5 whitespace-nowrap font-mono text-xl font-bold tracking-tight text-[#F3F0FA] tabular-nums sm:text-[23px]">
             {lotsText}
@@ -277,12 +415,17 @@ export function ResultsTray({
 
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono tabular-nums">
                   {result.takeProfit.targetPrice !== null && (
-                    <span className="whitespace-nowrap text-xs text-[#A8B7C2]">
+                    <span
+                      onDoubleClick={() => void copyRawField('tp', rawTpCopy)}
+                      className={`whitespace-nowrap text-xs text-[#A8B7C2] ${
+                        quickCopyOn && rawTpCopy ? 'cursor-copy hover:text-white' : ''
+                      }`}
+                    >
                       {t.results.targetPrice}:{' '}
                       <strong className="text-[#F3F0FA]">
                         {formatPriceString(
                           result.takeProfit.targetPrice,
-                          instrument.priceDecimals,
+                          priceDecimals,
                         )}
                       </strong>
                     </span>
@@ -335,7 +478,7 @@ export function ResultsTray({
                       </div>
                       {row.targetPrice !== null && (
                         <div className="mt-0.5 truncate font-mono text-[10px] text-[#7D909A] tabular-nums">
-                          @ {formatPriceString(row.targetPrice, instrument.priceDecimals)}
+                          @ {formatPriceString(row.targetPrice, priceDecimals)}
                         </div>
                       )}
                     </div>
@@ -353,9 +496,123 @@ export function ResultsTray({
         </div>
       )}
 
+      {/* Pro Terminal Quick-Copy Order Strip (MT4 / MT5 / cTrader) */}
+      {quickCopyOn && result.valid && (
+        <div className="mt-3 rounded-[12px] border border-[#322750] bg-[#141022] p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#C6B6F5]">
+              <Zap className="h-3.5 w-3.5 text-[#9F84F2]" />
+              <span>
+                {isRu
+                  ? 'Ордер для MT4 / MT5 / cTrader · клик = копировать'
+                  : 'MT4 / MT5 / cTrader Ticket · click to copy'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {toastValue && (
+                <span className="font-mono text-[10.5px] font-semibold text-[#34C38F]">
+                  ✓ {toastValue}
+                </span>
+              )}
+              <div
+                role="group"
+                aria-label="Lot precision"
+                className="flex rounded-[7px] border border-[#2A2142] bg-[#0D0A16] p-0.5 font-mono text-[10px]"
+              >
+                <button
+                  type="button"
+                  onClick={() => void handleToggleLotStep('0.01')}
+                  className={`rounded-[5px] px-1.5 py-0.5 font-semibold transition-colors ${
+                    lotStep === '0.01'
+                      ? 'bg-[#281F44] text-[#F3F0FA]'
+                      : 'text-[#877AA8] hover:text-[#DDD6F3]'
+                  }`}
+                >
+                  0.01
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleLotStep('exact')}
+                  className={`rounded-[5px] px-1.5 py-0.5 font-semibold transition-colors ${
+                    lotStep === 'exact'
+                      ? 'bg-[#281F44] text-[#F3F0FA]'
+                      : 'text-[#877AA8] hover:text-[#DDD6F3]'
+                  }`}
+                >
+                  0.001
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {(
+              [
+                {
+                  key: 'lots' as const,
+                  label: isRu ? 'Лоты' : 'Lots',
+                  value: rawLotsCopy,
+                  accent: 'text-[#F3F0FA]',
+                },
+                {
+                  key: 'entry' as const,
+                  label: isRu ? 'Вход' : 'Entry',
+                  value: rawEntryCopy,
+                  accent: 'text-[#C2B0F7]',
+                },
+                {
+                  key: 'sl' as const,
+                  label: 'SL',
+                  value: rawSlCopy,
+                  accent: 'text-[#F08C9A]',
+                },
+                {
+                  key: 'tp' as const,
+                  label: 'TP',
+                  value: rawTpCopy,
+                  accent: 'text-[#5FD4A7]',
+                },
+              ] as const
+            ).map((cell) => {
+              const isCopied = copiedField === cell.key;
+              const disabled = !cell.value;
+              return (
+                <button
+                  key={cell.key}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => void copyRawField(cell.key, cell.value)}
+                  className={`group flex flex-col rounded-[8px] border px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                    isCopied
+                      ? 'border-[#34C38F] bg-[#10261F]'
+                      : 'border-[#27203D] bg-[#0E0B18] hover:border-[#8B6CE8] hover:bg-[#171229]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 text-[10px] font-medium text-[#8B7FAE]">
+                    <span>{cell.label}</span>
+                    {isCopied ? (
+                      <Check className="h-3 w-3 text-[#34C38F]" />
+                    ) : (
+                      <Copy className="h-2.5 w-2.5 opacity-0 transition-opacity group-hover:opacity-80" />
+                    )}
+                  </div>
+                  <div
+                    className={`mt-0.5 truncate font-mono text-xs font-bold tabular-nums ${
+                      isCopied ? 'text-[#34C38F]' : cell.accent
+                    }`}
+                  >
+                    {cell.value || '—'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Action Footer */}
-      <div className="mt-4 grid grid-cols-3 gap-1.5 pt-1 sm:flex sm:items-center sm:justify-between sm:gap-2">
-        <div className="contents sm:flex sm:items-center sm:gap-2">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center sm:gap-2">
           <button
             type="button"
             disabled={!result.valid}
@@ -392,16 +649,56 @@ export function ResultsTray({
               </>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border border-[#28203E] bg-transparent px-2 text-[11px] font-medium whitespace-nowrap text-[#9286B2] transition-colors hover:border-[#3E325F] hover:bg-[#171226] hover:text-[#EAE4FA] sm:hidden"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.results.reset}</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onReset}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-[10px] border border-[#28203E] bg-transparent px-2 text-[11px] font-medium whitespace-nowrap text-[#9286B2] transition-colors hover:border-[#3E325F] hover:bg-[#171226] hover:text-[#EAE4FA] sm:px-3 sm:text-xs"
-        >
-          <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-          <span>{t.results.reset}</span>
-        </button>
+        <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
+          <button
+            type="button"
+            onClick={() => void handleToggleQuickCopy()}
+            aria-pressed={quickCopyOn}
+            title={
+              isPro
+                ? isRu
+                  ? 'Быстрое копирование Лотов, Входа, SL и TP для вставки в MT4/MT5/cTrader'
+                  : '1-click copy for Lots, Entry, SL & TP formatted for MT4/MT5/cTrader'
+                : isRu
+                  ? 'Доступно в LotMetric Pro ($5/мес)'
+                  : 'Available in LotMetric Pro ($5/mo)'
+            }
+            className={`inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-[10px] border px-3 text-[11px] font-semibold whitespace-nowrap transition-colors sm:flex-initial sm:text-xs ${
+              quickCopyOn
+                ? 'border-[#6D54C4] bg-[#241B40] text-[#EFEAFD]'
+                : 'border-[#2C2344] bg-[#151123] text-[#ACA0CC] hover:border-[#493B72] hover:text-[#F3F0FA]'
+            }`}
+          >
+            <Zap className={`h-3.5 w-3.5 shrink-0 ${quickCopyOn ? 'text-[#A98EF6]' : ''}`} />
+            <span>{isRu ? 'Быстрое копир.' : 'Quick Copy'}</span>
+            {!isPro && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-[#2A1F14] px-1 py-0.5 font-mono text-[9.5px] font-bold text-[#E5B869]">
+                <Crown className="h-2.5 w-2.5" />
+                PRO
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onReset}
+            className="hidden h-9 items-center justify-center gap-1.5 rounded-[10px] border border-[#28203E] bg-transparent px-3 text-xs font-medium whitespace-nowrap text-[#9286B2] transition-colors hover:border-[#3E325F] hover:bg-[#171226] hover:text-[#EAE4FA] sm:inline-flex"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+            <span>{t.results.reset}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

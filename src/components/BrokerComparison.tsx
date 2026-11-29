@@ -5,12 +5,18 @@ import type { Locale } from '../types/trading';
 
 interface BrokerComparisonProps {
   config: MonetizationConfig;
+  isPro?: boolean;
   locale: Locale;
   t: TranslationDictionary;
 }
 
-export function BrokerComparison({ config, locale, t }: BrokerComparisonProps) {
-  if (config.mode === 'clean' || config.brokers.length === 0) {
+export function BrokerComparison({
+  config,
+  isPro = false,
+  locale,
+  t,
+}: BrokerComparisonProps) {
+  if (isPro || config.mode === 'clean' || config.brokers.length === 0) {
     return null;
   }
 

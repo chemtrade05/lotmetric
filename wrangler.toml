@@ -1,3 +1,8 @@
 name = "lotmetric"
 compatibility_date = "2026-11-28"
 pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "lotmetric-db"
+database_id = "4f522247-c864-471d-9468-d6c9ed6f1ffc"

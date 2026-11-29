@@ -1,9 +1,10 @@
-import { ArrowLeftRight, ChevronDown, RefreshCw } from 'lucide-react';
+import { ArrowLeftRight, ChevronDown, RefreshCw, RotateCcw } from 'lucide-react';
 import { SITE_CONFIG } from '../config/site';
 import { getCurrencyByCode } from '../data/currencies';
 import { getConversionPairLabel } from '../engine/calculator';
 import { formatCompactDecimal, formatNumber, formatPriceString } from '../engine/parser';
 import type { TranslationDictionary } from '../i18n/types';
+import type { AccountProfile } from '../services/api';
 import type {
   CalculationInput,
   CalculationResult,
@@ -17,14 +18,26 @@ import type {
 } from '../types/trading';
 import { CurrencySelect } from './CurrencySelect';
 import { InfoTooltip } from './InfoTooltip';
+import { ProfileTabsBar } from './ProfileTabsBar';
 import { ResultsTray } from './ResultsTray';
 
 interface CalculatorPanelProps {
   instrument: Instrument;
+  priceDecimals: number;
+  priceDecimalsOverride: number | null;
+  hasTemplateSpecOverride: boolean;
   quote: LiveQuote | null;
   loadingQuote: boolean;
   input: CalculationInput;
   result: CalculationResult;
+  entryLevel: number | null;
+  stopLossLevel: number | null;
+  dailyDrawdownPct?: string;
+  isPro: boolean;
+  onSelectProfile: (profile: AccountProfile) => void;
+  onChangePriceDecimalsOverride: (decimals: number | null) => void;
+  onResetTemplateSpec: () => void;
+  onOpenUpgrade: () => void;
   onOpenSymbolModal: () => void;
   onChangeAccountCurrency: (code: string) => void;
   onChangeStopLossMode: (mode: StopLossMode) => void;
@@ -45,10 +58,21 @@ const INPUT_CLASS =
 
 export function CalculatorPanel({
   instrument,
+  priceDecimals,
+  priceDecimalsOverride,
+  hasTemplateSpecOverride,
   quote,
   loadingQuote,
   input,
   result,
+  entryLevel,
+  stopLossLevel,
+  dailyDrawdownPct = '',
+  isPro,
+  onSelectProfile,
+  onChangePriceDecimalsOverride,
+  onResetTemplateSpec,
+  onOpenUpgrade,
   onOpenSymbolModal,
   onChangeAccountCurrency,
   onChangeStopLossMode,
@@ -95,6 +119,17 @@ export function CalculatorPanel({
         </div>
       </div>
 
+      {/* Cloud Prop-Firm / Broker Account Templates Bar (Pro) */}
+      <ProfileTabsBar
+        currentCurrency={input.accountCurrency}
+        currentBalance={input.accountBalance}
+        currentRiskMode={input.riskMode}
+        currentRiskValue={input.riskValue}
+        onSelectProfile={onSelectProfile}
+        onOpenUpgrade={onOpenUpgrade}
+        locale={locale}
+      />
+
       {/* Form body */}
       <div className="space-y-4 px-5 py-5 sm:px-6">
         {/* Row 1: Instrument + Account Currency */}
@@ -116,7 +151,7 @@ export function CalculatorPanel({
                   </span>
                   {quote && (
                     <span className="font-mono text-xs text-[#9D8FD0] tabular-nums">
-                      {formatPriceString(quote.price, instrument.priceDecimals)}
+                      {formatPriceString(quote.price, priceDecimals)}
                     </span>
                   )}
                 </div>
@@ -493,19 +528,36 @@ export function CalculatorPanel({
           </div>
         </div>
 
-        {/* Row 5: Contract Size + Broker Presets */}
+        {/* Row 5: Contract Size + Broker Presets (+ Pro template precision override) */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-end">
           <div>
-            <label
-              htmlFor="input-contract-size"
-              className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#C6BCE0]"
-            >
-              <span>{t.form.contractSize}</span>
-              <InfoTooltip
-                text={t.form.contractSizeTooltip}
-                label={t.form.contractSize}
-              />
-            </label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                htmlFor="input-contract-size"
+                className="flex items-center gap-1.5 text-xs font-semibold text-[#C6BCE0]"
+              >
+                <span>{t.form.contractSize}</span>
+                <InfoTooltip
+                  text={t.form.contractSizeTooltip}
+                  label={t.form.contractSize}
+                />
+              </label>
+              {hasTemplateSpecOverride && (
+                <button
+                  type="button"
+                  onClick={onResetTemplateSpec}
+                  title={
+                    locale === 'ru'
+                      ? 'Сбросить спецификацию тикера к стандартной'
+                      : 'Reset ticker spec override to default'
+                  }
+                  className="inline-flex items-center gap-1 rounded bg-[#1E1734] px-1.5 py-0.5 text-[10px] font-semibold text-[#B4A1EE] hover:bg-[#2A2049] hover:text-white"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  <span>{locale === 'ru' ? 'Шаблон' : 'Custom'}</span>
+                </button>
+              )}
+            </div>
             <input
               id="input-contract-size"
               type="text"
@@ -516,31 +568,64 @@ export function CalculatorPanel({
             />
           </div>
 
-          {instrument.contractPresets && instrument.contractPresets.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1.5 pb-1.5">
-              <span className="mr-0.5 text-[11px] whitespace-nowrap text-[#7E739C]">
-                {t.form.contractPresetsLabel}
-              </span>
-              {instrument.contractPresets.map((preset) => {
-                const presetStr = String(preset);
-                const active = input.contractSize.replace(/\s+/g, '') === presetStr;
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => onUpdateField('contractSize', presetStr)}
-                    className={`rounded-[8px] border px-2 py-1 font-mono text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                      active
-                        ? 'border-[#8B6CE8] bg-[#241B40] text-[#F3F0FA]'
-                        : 'border-[#29213E] bg-[#100D1A] text-[#9A8EB9] hover:border-[#413464] hover:text-[#E5DFF6]'
-                    }`}
-                  >
-                    {preset.toLocaleString('en-US')}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5">
+            {instrument.contractPresets && instrument.contractPresets.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-0.5 text-[11px] whitespace-nowrap text-[#7E739C]">
+                  {t.form.contractPresetsLabel}
+                </span>
+                {instrument.contractPresets.map((preset) => {
+                  const presetStr = String(preset);
+                  const active = input.contractSize.replace(/\s+/g, '') === presetStr;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => onUpdateField('contractSize', presetStr)}
+                      className={`rounded-[8px] border px-2 py-1 font-mono text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                        active
+                          ? 'border-[#8B6CE8] bg-[#241B40] text-[#F3F0FA]'
+                          : 'border-[#29213E] bg-[#100D1A] text-[#9A8EB9] hover:border-[#413464] hover:text-[#E5DFF6]'
+                      }`}
+                    >
+                      {preset.toLocaleString('en-US')}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {isPro && (
+              <div className="flex items-center gap-1">
+                <span className="text-[10.5px] text-[#7E739C]">
+                  {locale === 'ru' ? 'Знаки:' : 'Dec:'}
+                </span>
+                {[1, 2, 3, 4, 5].map((dec) => {
+                  const active = priceDecimals === dec;
+                  return (
+                    <button
+                      key={dec}
+                      type="button"
+                      onClick={() =>
+                        onChangePriceDecimalsOverride(
+                          dec === instrument.priceDecimals ? null : dec,
+                        )
+                      }
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
+                        active
+                          ? priceDecimalsOverride !== null
+                            ? 'bg-[#8B6CE8] text-white'
+                            : 'bg-[#241C3D] text-[#E8E2FA]'
+                          : 'bg-[#120E1E] text-[#7B7099] hover:text-[#D8CEF5]'
+                      }`}
+                    >
+                      {dec}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Row 6: Optional Take Profit & Risk/Reward Section */}
@@ -669,10 +754,15 @@ export function CalculatorPanel({
       <ResultsTray
         result={result}
         instrument={instrument}
+        priceDecimals={priceDecimals}
         accountCurrency={input.accountCurrency}
         riskMode={input.riskMode}
         contractSizeDisplay={input.contractSize}
         entryPriceDisplay={input.entryPrice}
+        entryLevel={entryLevel}
+        stopLossLevel={stopLossLevel}
+        dailyDrawdownPct={dailyDrawdownPct}
+        onOpenUpgrade={onOpenUpgrade}
         onReset={onReset}
         locale={locale}
         t={t}

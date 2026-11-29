@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AdSlot } from './components/AdSlot';
+import { AuthModal } from './components/AuthModal';
 import { BrokerComparison } from './components/BrokerComparison';
 import { CalculatorPanel } from './components/CalculatorPanel';
 import { Footer } from './components/Footer';
@@ -8,8 +9,10 @@ import { GuidePanel } from './components/GuidePanel';
 import { Header } from './components/Header';
 import { SymbolModal } from './components/SymbolModal';
 import { TradingViewChart } from './components/TradingViewChart';
+import { UpgradeModal } from './components/UpgradeModal';
 import { getMonetizationConfig } from './config/monetization';
 import { SITE_CONFIG } from './config/site';
+import { useAuth } from './context/AuthContext';
 import { ACCOUNT_CURRENCIES, CURRENCY_MAP } from './data/currencies';
 import { INSTRUMENT_MAP, findInstrumentByQuery } from './data/instruments';
 import {
@@ -20,6 +23,7 @@ import {
 import { formatCompactDecimal, formatPriceString, parseNumericInput } from './engine/parser';
 import { getDictionary } from './i18n';
 import type { GuideExampleItem } from './i18n/types';
+import type { AccountProfile } from './services/api';
 import {
   fetchInstrumentQuote,
   fetchUsdRateMatrix,
@@ -99,6 +103,26 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<'calculator' | 'guide'>('calculator');
   const [symbolModalOpen, setSymbolModalOpen] = useState(false);
+  const [authModalState, setAuthModalState] = useState<{
+    open: boolean;
+    mode: 'login' | 'register' | 'forgot' | 'reset';
+  }>({ open: false, mode: 'login' });
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+
+  const {
+    isPro,
+    activeProfile,
+    setActiveProfileId,
+    updateProfile,
+    saveInstrumentSpec,
+    resetInstrumentSpec,
+    emailNotice,
+    clearEmailNotice,
+    resetTokenFromUrl,
+    clearResetToken,
+  } = useAuth();
+
+  const [priceDecimalsOverride, setPriceDecimalsOverride] = useState<number | null>(null);
 
   const [instrument, setInstrument] = useState<Instrument>(() =>
     findInstrumentByQuery(initialUrlParams.get('s')),
@@ -176,6 +200,187 @@ export function App() {
   const manualConversionRef = useRef(false);
   const latestChartPriceRef = useRef<{ instrumentId: string; price: number } | null>(null);
   const [entrySyncNonce, setEntrySyncNonce] = useState(0);
+
+  // Snapshot refs prevent redundant server autosaves right after hydrating a Pro profile
+  const lastSavedAccountKeyRef = useRef<string>('');
+  const lastSavedSpecKeyRef = useRef<string>('');
+
+  // Open password reset modal automatically when user arrives from ?reset_token=... email link
+  useEffect(() => {
+    if (resetTokenFromUrl) {
+      setAuthModalState({ open: true, mode: 'reset' });
+    }
+  }, [resetTokenFromUrl]);
+
+  const effectivePriceDecimals =
+    isPro && priceDecimalsOverride !== null ? priceDecimalsOverride : instrument.priceDecimals;
+
+  const activeTemplateSpec = isPro ? activeProfile?.specs[instrument.id] ?? null : null;
+
+  const applyProfileToCalculator = useCallback(
+    (profile: AccountProfile, targetInstrument: Instrument) => {
+      const spec = profile.specs[targetInstrument.id];
+      const nextContract = spec?.contractSize || String(targetInstrument.defaultContractSize);
+      const nextDec = spec?.priceDecimals ?? null;
+      const effDec = nextDec ?? targetInstrument.priceDecimals;
+      const nextPip =
+        spec?.pipSize || formatPriceString(targetInstrument.pipSize, targetInstrument.priceDecimals);
+
+      setPriceDecimalsOverride(nextDec);
+
+      lastSavedAccountKeyRef.current = `${profile.id}|${profile.accountCurrency}|${profile.accountBalance}|${profile.riskMode}|${profile.riskValue}`;
+      lastSavedSpecKeyRef.current = `${profile.id}|${targetInstrument.id}|${nextContract}|${nextPip}|${nextDec ?? ''}`;
+
+      manualConversionRef.current = false;
+      setInput((prev) => {
+        const conv = getPreferredConversionConvention(
+          targetInstrument.quoteCurrency,
+          profile.accountCurrency,
+        );
+        const derived =
+          deriveConversionRateFromUsdMatrix(
+            usdRates,
+            targetInstrument.quoteCurrency,
+            profile.accountCurrency,
+            conv,
+          ) ?? 1;
+
+        return {
+          ...prev,
+          accountCurrency: profile.accountCurrency,
+          accountBalance: profile.accountBalance,
+          riskMode: profile.riskMode,
+          riskValue: profile.riskValue,
+          contractSize: nextContract,
+          pipSize: nextPip,
+          conversionConvention: conv,
+          conversionRate: formatCompactDecimal(derived, 5),
+          entryPrice:
+            prev.entryPrice && parseNumericInput(prev.entryPrice)
+              ? formatPriceString(parseNumericInput(prev.entryPrice)!.toNumber(), effDec)
+              : prev.entryPrice,
+        };
+      });
+    },
+    [usdRates],
+  );
+
+  // Hydrate calculator whenever Pro user switches active profile tab or active profile first loads
+  const lastHydratedProfileIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isPro || !activeProfile) {
+      lastHydratedProfileIdRef.current = null;
+      setPriceDecimalsOverride(null);
+      return;
+    }
+    if (lastHydratedProfileIdRef.current !== activeProfile.id) {
+      lastHydratedProfileIdRef.current = activeProfile.id;
+      applyProfileToCalculator(activeProfile, instrument);
+    }
+  }, [isPro, activeProfile, instrument, applyProfileToCalculator]);
+
+  // Dynamic cloud auto-save for active Pro profile account fields (balance, currency, risk)
+  useEffect(() => {
+    if (!isPro || !activeProfile) return;
+    const balDec = parseNumericInput(input.accountBalance);
+    const riskDec = parseNumericInput(input.riskValue);
+    if (!balDec || balDec.lte(0) || !riskDec || riskDec.lte(0)) return;
+
+    const cleanBalance = balDec.toString();
+    const cleanRisk = riskDec.toString();
+    const key = `${activeProfile.id}|${input.accountCurrency}|${cleanBalance}|${input.riskMode}|${cleanRisk}`;
+    if (key === lastSavedAccountKeyRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      lastSavedAccountKeyRef.current = key;
+      void updateProfile(activeProfile.id, {
+        accountCurrency: input.accountCurrency,
+        accountBalance: cleanBalance,
+        riskMode: input.riskMode,
+        riskValue: cleanRisk,
+      }).catch(() => {
+        // syncStatus already shows error cleanly
+      });
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isPro,
+    activeProfile,
+    input.accountCurrency,
+    input.accountBalance,
+    input.riskMode,
+    input.riskValue,
+    updateProfile,
+  ]);
+
+  // Dynamic cloud auto-save for per-instrument specs (contractSize, pipSize, priceDecimals) in active Pro profile
+  useEffect(() => {
+    if (!isPro || !activeProfile) return;
+    const contractDec = parseNumericInput(input.contractSize);
+    const pipDec = parseNumericInput(input.pipSize);
+    if (!contractDec || contractDec.lte(0) || !pipDec || pipDec.lte(0)) return;
+
+    const cleanContract = contractDec.toString();
+    const cleanPip = pipDec.toFixed();
+    const key = `${activeProfile.id}|${instrument.id}|${cleanContract}|${cleanPip}|${priceDecimalsOverride ?? ''}`;
+    if (key === lastSavedSpecKeyRef.current) return;
+
+    // Avoid persisting unmodified default specs unless the user explicitly changed them
+    const defaultPipStr = formatPriceString(instrument.pipSize, instrument.priceDecimals);
+    const matchesDefault =
+      cleanContract === String(instrument.defaultContractSize) &&
+      cleanPip === defaultPipStr &&
+      priceDecimalsOverride === null;
+    if (matchesDefault && !activeProfile.specs[instrument.id]) {
+      lastSavedSpecKeyRef.current = key;
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      lastSavedSpecKeyRef.current = key;
+      void saveInstrumentSpec(activeProfile.id, instrument.id, {
+        contractSize: cleanContract,
+        pipSize: cleanPip,
+        priceDecimals: priceDecimalsOverride,
+      }).catch(() => {
+        // handled via syncStatus
+      });
+    }, 650);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isPro,
+    activeProfile,
+    instrument,
+    input.contractSize,
+    input.pipSize,
+    priceDecimalsOverride,
+    saveInstrumentSpec,
+  ]);
+
+  const handleSelectProfile = useCallback(
+    (profile: AccountProfile) => {
+      setActiveProfileId(profile.id);
+      lastHydratedProfileIdRef.current = profile.id;
+      applyProfileToCalculator(profile, instrument);
+    },
+    [setActiveProfileId, applyProfileToCalculator, instrument],
+  );
+
+  const handleResetTemplateSpec = useCallback(() => {
+    if (!isPro || !activeProfile) return;
+    const defaultContract = String(instrument.defaultContractSize);
+    const defaultPip = formatPriceString(instrument.pipSize, instrument.priceDecimals);
+    setPriceDecimalsOverride(null);
+    lastSavedSpecKeyRef.current = `${activeProfile.id}|${instrument.id}|${defaultContract}|${defaultPip}|`;
+    setInput((prev) => ({
+      ...prev,
+      contractSize: defaultContract,
+      pipSize: defaultPip,
+    }));
+    void resetInstrumentSpec(activeProfile.id, instrument.id).catch(() => {});
+  }, [isPro, activeProfile, instrument, resetInstrumentSpec]);
 
   const t = useMemo(() => getDictionary(locale), [locale]);
 
@@ -496,6 +701,17 @@ export function App() {
       setInstrument(next);
       setRecents((prev) => [next.id, ...prev.filter((id) => id !== next.id)].slice(0, 8));
 
+      const spec = isPro ? activeProfile?.specs[next.id] : undefined;
+      const nextContract = spec?.contractSize || String(next.defaultContractSize);
+      const nextDec = spec?.priceDecimals ?? null;
+      const effDec = nextDec ?? next.priceDecimals;
+      const nextPip = spec?.pipSize || formatPriceString(next.pipSize, next.priceDecimals);
+
+      setPriceDecimalsOverride(nextDec);
+      if (isPro && activeProfile) {
+        lastSavedSpecKeyRef.current = `${activeProfile.id}|${next.id}|${nextContract}|${nextPip}|${nextDec ?? ''}`;
+      }
+
       setInput((prev) => {
         const conv = getPreferredConversionConvention(
           next.quoteCurrency,
@@ -513,10 +729,10 @@ export function App() {
           ...prev,
           stopLossMode: next.defaultStopLossMode,
           stopLossPips: String(next.defaultStopLossPips),
-          entryPrice: formatPriceString(next.fallbackPrice, next.priceDecimals),
+          entryPrice: formatPriceString(next.fallbackPrice, effDec),
           stopLossPrice: defaultStopLossPriceFor(next.fallbackPrice, next, 'long'),
-          pipSize: formatPriceString(next.pipSize, next.priceDecimals),
-          contractSize: String(next.defaultContractSize),
+          pipSize: nextPip,
+          contractSize: nextContract,
           quoteCurrency: next.quoteCurrency,
           conversionConvention: conv,
           conversionRate: formatCompactDecimal(derived, 5),
@@ -525,7 +741,7 @@ export function App() {
         };
       });
     },
-    [usdRates],
+    [usdRates, isPro, activeProfile],
   );
 
   const handleChangeAccountCurrency = useCallback(
@@ -1145,8 +1361,39 @@ export function App() {
           instrument={instrument}
           quote={quote}
           onOpenSymbolModal={() => setSymbolModalOpen(true)}
+          onOpenAuth={(mode) => setAuthModalState({ open: true, mode })}
+          onOpenUpgrade={() => setUpgradeModalOpen(true)}
           t={t}
         />
+
+        {emailNotice && (
+          <div className="mx-auto mt-3 w-full max-w-[1360px] px-4 sm:px-6">
+            <div
+              className={`flex items-center justify-between gap-3 rounded-[10px] border px-4 py-2 text-xs font-medium ${
+                emailNotice === 'verified'
+                  ? 'border-[#244439] bg-[#10221C] text-[#7CE0B9]'
+                  : 'border-[#5D2938] bg-[#25121B] text-[#F09EA9]'
+              }`}
+            >
+              <span>
+                {emailNotice === 'verified'
+                  ? locale === 'ru'
+                    ? 'Email успешно подтверждён!'
+                    : 'Your email address has been verified!'
+                  : locale === 'ru'
+                    ? 'Ссылка подтверждения недействительна или истекла.'
+                    : 'Verification link is invalid or expired.'}
+              </span>
+              <button
+                type="button"
+                onClick={clearEmailNotice}
+                className="text-xs underline opacity-80 hover:opacity-100"
+              >
+                {t.footer.close}
+              </button>
+            </div>
+          </div>
+        )}
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:py-6">
           {activeTab === 'calculator' ? (
@@ -1156,10 +1403,21 @@ export function App() {
                 <div className="lg:col-span-6">
                   <CalculatorPanel
                     instrument={instrument}
+                    priceDecimals={effectivePriceDecimals}
+                    priceDecimalsOverride={priceDecimalsOverride}
+                    hasTemplateSpecOverride={Boolean(activeTemplateSpec)}
                     quote={quote}
                     loadingQuote={loadingQuote}
                     input={input}
                     result={result}
+                    entryLevel={chartLevels.entryLevel}
+                    stopLossLevel={chartLevels.stopLossLevel}
+                    dailyDrawdownPct={isPro ? activeProfile?.dailyDrawdownPct ?? '' : ''}
+                    isPro={isPro}
+                    onSelectProfile={handleSelectProfile}
+                    onChangePriceDecimalsOverride={setPriceDecimalsOverride}
+                    onResetTemplateSpec={handleResetTemplateSpec}
+                    onOpenUpgrade={() => setUpgradeModalOpen(true)}
                     onOpenSymbolModal={() => setSymbolModalOpen(true)}
                     onChangeAccountCurrency={handleChangeAccountCurrency}
                     onChangeStopLossMode={handleChangeStopLossMode}
@@ -1197,16 +1455,16 @@ export function App() {
                 </div>
               </div>
 
-              {/* Harmonious display ad slot below primary tool (zero CLS, hidden in ?clean=1) */}
-              <AdSlot variant="leaderboard" config={monetization} t={t} />
+              {/* Harmonious display ad slot below primary tool (zero CLS, hidden for Pro & ?clean=1) */}
+              <AdSlot variant="leaderboard" config={monetization} isPro={isPro} t={t} />
 
-              {/* Native broker specifications comparison block (hidden in ?clean=1) */}
-              <BrokerComparison config={monetization} locale={locale} t={t} />
+              {/* Native broker specifications comparison block (hidden for Pro & ?clean=1) */}
+              <BrokerComparison config={monetization} isPro={isPro} locale={locale} t={t} />
             </div>
           ) : (
             <div className="space-y-6">
               <GuidePanel onLoadExample={handleLoadExample} t={t} />
-              <AdSlot variant="leaderboard" config={monetization} t={t} />
+              <AdSlot variant="leaderboard" config={monetization} isPro={isPro} t={t} />
             </div>
           )}
         </main>
@@ -1224,6 +1482,22 @@ export function App() {
         recents={recents}
         locale={locale}
         t={t}
+      />
+
+      <AuthModal
+        open={authModalState.open}
+        initialMode={authModalState.mode}
+        resetToken={resetTokenFromUrl}
+        onClose={() => setAuthModalState((s) => ({ ...s, open: false }))}
+        onClearResetToken={clearResetToken}
+        locale={locale}
+      />
+
+      <UpgradeModal
+        open={upgradeModalOpen}
+        onClose={() => setUpgradeModalOpen(false)}
+        onOpenAuth={(mode) => setAuthModalState({ open: true, mode })}
+        locale={locale}
       />
     </div>
   );

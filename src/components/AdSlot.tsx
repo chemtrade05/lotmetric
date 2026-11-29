@@ -5,6 +5,7 @@ import type { TranslationDictionary } from '../i18n/types';
 interface AdSlotProps {
   variant: 'leaderboard' | 'companion';
   config: MonetizationConfig;
+  isPro?: boolean;
   t: TranslationDictionary;
 }
 
@@ -14,11 +15,11 @@ declare global {
   }
 }
 
-export function AdSlot({ variant, config, t }: AdSlotProps) {
+export function AdSlot({ variant, config, isPro = false, t }: AdSlotProps) {
   const slotId =
     variant === 'leaderboard' ? config.slots.leaderboard : config.slots.companion;
   const isLiveConfigured =
-    config.mode === 'live' && Boolean(config.adsenseClient) && Boolean(slotId);
+    !isPro && config.mode === 'live' && Boolean(config.adsenseClient) && Boolean(slotId);
 
   useEffect(() => {
     if (!isLiveConfigured) return;
@@ -30,7 +31,7 @@ export function AdSlot({ variant, config, t }: AdSlotProps) {
     }
   }, [isLiveConfigured]);
 
-  if (config.mode === 'clean') {
+  if (isPro || config.mode === 'clean') {
     return null;
   }
 

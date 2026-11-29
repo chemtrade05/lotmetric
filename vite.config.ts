@@ -329,8 +329,154 @@ function localQuoteProxyPlugin(): Plugin {
   };
 }
 
+function localSaasApiPlugin(): Plugin {
+  return {
+    name: 'local-saas-api',
+    async configureServer(server) {
+      const [{ resolve }, { createLocalSqliteD1 }] = await Promise.all([
+        import('node:path'),
+        import('./scripts/localSqliteD1'),
+      ]);
+      const dbPath = resolve(process.cwd(), '.local-dev.sqlite');
+      const { d1 } = createLocalSqliteD1(dbPath);
+      const env = {
+        DB: d1,
+        APP_ORIGIN: 'http://localhost:5173',
+        RESEND_API_KEY: process.env.RESEND_API_KEY,
+        RESEND_FROM: process.env.RESEND_FROM,
+        BILLING_WEBHOOK_SECRET: process.env.BILLING_WEBHOOK_SECRET,
+        BILLING_CHECKOUT_MONTHLY_URL: process.env.BILLING_CHECKOUT_MONTHLY_URL,
+        BILLING_CHECKOUT_ANNUAL_URL: process.env.BILLING_CHECKOUT_ANNUAL_URL,
+      };
+
+      const routes = {
+        register: await import('./functions/api/auth/register'),
+        login: await import('./functions/api/auth/login'),
+        logout: await import('./functions/api/auth/logout'),
+        me: await import('./functions/api/auth/me'),
+        verifyEmail: await import('./functions/api/auth/verify-email'),
+        resendVerification: await import('./functions/api/auth/resend-verification'),
+        forgotPassword: await import('./functions/api/auth/forgot-password'),
+        resetPassword: await import('./functions/api/auth/reset-password'),
+        preferences: await import('./functions/api/preferences'),
+        profilesIndex: await import('./functions/api/profiles/index'),
+        profilesId: await import('./functions/api/profiles/[id]'),
+        profilesSpec: await import('./functions/api/profiles/[id]/specs/[instrumentId]'),
+        billingCheckout: await import('./functions/api/billing/checkout'),
+        billingWebhook: await import('./functions/api/billing/webhook'),
+      };
+
+      server.middlewares.use(async (req, res, next) => {
+        const rawUrl = req.url ?? '';
+        if (
+          !rawUrl.startsWith('/api/auth/') &&
+          !rawUrl.startsWith('/api/profiles') &&
+          !rawUrl.startsWith('/api/preferences') &&
+          !rawUrl.startsWith('/api/billing/')
+        ) {
+          next();
+          return;
+        }
+
+        const method = (req.method ?? 'GET').toUpperCase();
+        const urlObj = new URL(rawUrl, 'http://localhost:5173');
+        const pathname = urlObj.pathname;
+
+        const chunks: Buffer[] = [];
+        if (method !== 'GET' && method !== 'HEAD') {
+          for await (const chunk of req) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+        }
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(req.headers)) {
+          if (typeof v === 'string') headers.set(k, v);
+          else if (Array.isArray(v)) headers.set(k, v.join(', '));
+        }
+        const webReq = new Request(urlObj.toString(), {
+          method,
+          headers,
+          body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
+        });
+
+        let response: Response | null = null;
+        try {
+          if (pathname === '/api/auth/register' && method === 'POST') {
+            response = await routes.register.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/auth/login' && method === 'POST') {
+            response = await routes.login.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/auth/logout' && method === 'POST') {
+            response = await routes.logout.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/auth/me' && method === 'GET') {
+            response = await routes.me.onRequestGet({ request: webReq, env });
+          } else if (pathname === '/api/auth/verify-email' && method === 'POST') {
+            response = await routes.verifyEmail.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/auth/resend-verification' && method === 'POST') {
+            response = await routes.resendVerification.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/auth/forgot-password' && method === 'POST') {
+            response = await routes.forgotPassword.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/auth/reset-password' && method === 'POST') {
+            response = await routes.resetPassword.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/preferences' && method === 'PATCH') {
+            response = await routes.preferences.onRequestPatch({ request: webReq, env });
+          } else if (pathname === '/api/profiles' && method === 'GET') {
+            response = await routes.profilesIndex.onRequestGet({ request: webReq, env });
+          } else if (pathname === '/api/profiles' && method === 'POST') {
+            response = await routes.profilesIndex.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/billing/checkout' && method === 'POST') {
+            response = await routes.billingCheckout.onRequestPost({ request: webReq, env });
+          } else if (pathname === '/api/billing/webhook' && method === 'POST') {
+            response = await routes.billingWebhook.onRequestPost({ request: webReq, env });
+          } else {
+            const specMatch = pathname.match(/^\/api\/profiles\/([^/]+)\/specs\/([^/]+)$/);
+            const profMatch = pathname.match(/^\/api\/profiles\/([^/]+)$/);
+            if (specMatch) {
+              const params = {
+                id: decodeURIComponent(specMatch[1]),
+                instrumentId: decodeURIComponent(specMatch[2]),
+              };
+              if (method === 'PUT') {
+                response = await routes.profilesSpec.onRequestPut({ request: webReq, env, params });
+              } else if (method === 'DELETE') {
+                response = await routes.profilesSpec.onRequestDelete({ request: webReq, env, params });
+              }
+            } else if (profMatch) {
+              const params = { id: decodeURIComponent(profMatch[1]) };
+              if (method === 'PATCH') {
+                response = await routes.profilesId.onRequestPatch({ request: webReq, env, params });
+              } else if (method === 'DELETE') {
+                response = await routes.profilesId.onRequestDelete({ request: webReq, env, params });
+              }
+            }
+          }
+        } catch (err) {
+          console.error('[local-saas-api]', err);
+          response = new Response(JSON.stringify({ error: 'Local API failure' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+
+        if (!response) {
+          res.statusCode = 405;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+
+        res.statusCode = response.status;
+        response.headers.forEach((value, key) => {
+          res.setHeader(key, value);
+        });
+        const outBuf = Buffer.from(await response.arrayBuffer());
+        res.end(outBuf);
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), localQuoteProxyPlugin()],
+  plugins: [react(), tailwindcss(), localQuoteProxyPlugin(), localSaasApiPlugin()],
   server: {
     port: 5173,
     strictPort: false,
