@@ -18,7 +18,7 @@ interface QuotePayload {
 }
 
 const SYMBOL_PATTERN = /^[A-Z0-9^.=_-]{1,24}$/;
-const TV_SYMBOL_PATTERN = /^[A-Z0-9_]+:[A-Z0-9._-]{1,20}$/;
+const TV_SYMBOL_PATTERN = /^[A-Z0-9_]+:[A-Z0-9._!-]{1,20}$/;
 const BQ_SYMBOL_PATTERN = /^[A-Z0-9]{2,16}$/;
 const ALLOWED_INTERVALS = new Set(['1m', '5m', '15m', '60m', '1h', '4h', '1d']);
 const ALLOWED_RANGES = new Set(['1d', '5d', '1mo', '3mo', '6mo', '1y']);

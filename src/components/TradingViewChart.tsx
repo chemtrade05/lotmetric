@@ -47,6 +47,8 @@ interface TradingViewChartProps {
   onDragEntry: (nextPrice: number, mode: Exclude<EntryDragMode, 'locked'>) => void;
   onDragStopLoss: (nextPrice: number) => void;
   onDragTakeProfit: (nextPrice: number) => void;
+  onLatestCandlePrice?: (instrumentId: string, price: number) => void;
+  autoScaleSignal?: number;
   locale: Locale;
   t: TranslationDictionary;
 }
@@ -128,6 +130,8 @@ export function TradingViewChart({
   onDragEntry,
   onDragStopLoss,
   onDragTakeProfit,
+  onLatestCandlePrice,
+  autoScaleSignal = 0,
   locale,
   t,
 }: TradingViewChartProps) {
@@ -228,13 +232,16 @@ export function TradingViewChart({
         bars: res.candles,
         provider: res.provider,
       });
+      if (res.isLive && res.candles.length > 0 && onLatestCandlePrice) {
+        onLatestCandlePrice(instrument.id, res.candles[res.candles.length - 1].close);
+      }
       setLoadingCandles(false);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [instrument, timeframe]);
+  }, [instrument, timeframe, onLatestCandlePrice]);
 
   // 2. Mount TradingView Lightweight Charts canvas instance (does NOT remount on locale changes!)
   useEffect(() => {
@@ -417,6 +424,14 @@ export function TradingViewChart({
       });
     }
   }, [quote?.price, candleDataset, chartGeneration, instrument.id, timeframe, chartEngine, collapsed]);
+
+  // 4b. Re-enable vertical auto-scale whenever the user clicks the Sync Entry to Live Price button
+  useEffect(() => {
+    if (autoScaleSignal <= 0) return;
+    const chart = chartApiRef.current;
+    if (!chart || chartEngine !== 'levels' || collapsed) return;
+    chart.priceScale('right').applyOptions({ autoScale: true });
+  }, [autoScaleSignal, chartEngine, collapsed]);
 
   // 5. Create / smoothly update Entry, SL, and TP horizontal price lines in-place
   useEffect(() => {

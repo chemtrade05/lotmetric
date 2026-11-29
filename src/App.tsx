@@ -174,6 +174,8 @@ export function App() {
   // Guard flags so async live ticks don't clobber manually edited inputs or loaded examples
   const manualEntryRef = useRef(false);
   const manualConversionRef = useRef(false);
+  const latestChartPriceRef = useRef<{ instrumentId: string; price: number } | null>(null);
+  const [entrySyncNonce, setEntrySyncNonce] = useState(0);
 
   const t = useMemo(() => getDictionary(locale), [locale]);
 
@@ -245,50 +247,130 @@ export function App() {
     };
   }, []);
 
-  // Fetch live instrument quote when instrument changes
-  const refreshCurrentQuote = useCallback(
-    async (targetInstrument: Instrument, force = false) => {
-      setLoadingQuote(true);
-      const q = await fetchInstrumentQuote(targetInstrument, usdRates, force);
-      setQuote(q);
-      setLoadingQuote(false);
+  const applyLiveEntryPrice = useCallback(
+    (
+      livePrice: number,
+      targetInstrument: Instrument,
+      preserveUserBracket: boolean,
+    ) => {
+      if (!Number.isFinite(livePrice) || livePrice <= 0) return;
 
-      if (!manualEntryRef.current) {
-        setInput((prev) => {
-          const formattedEntry = formatPriceString(q.price, targetInstrument.priceDecimals);
-          const nextSl = defaultStopLossPriceFor(q.price, targetInstrument, prev.direction);
-          const nextConvRate =
-            targetInstrument.quoteCurrency !== prev.accountCurrency &&
-            !manualConversionRef.current
-              ? (() => {
-                  // If instrument itself is the conversion pair (e.g. USD/JPY on USD acct), use live quote!
-                  if (
-                    targetInstrument.baseCurrency === prev.accountCurrency &&
-                    targetInstrument.quoteCurrency === prev.quoteCurrency &&
-                    prev.conversionConvention === 'account-to-quote'
-                  ) {
-                    return formatCompactDecimal(q.price, 5);
-                  }
-                  const derived = deriveConversionRateFromUsdMatrix(
-                    usdRates,
-                    targetInstrument.quoteCurrency,
-                    prev.accountCurrency,
-                    prev.conversionConvention,
-                  );
-                  return derived ? formatCompactDecimal(derived, 5) : prev.conversionRate;
-                })()
-              : prev.conversionRate;
+      setInput((prev) => {
+        const nextEntryDec = new Decimal(livePrice);
+        const formattedEntry = formatPriceString(livePrice, targetInstrument.priceDecimals);
+        const oldEntryDec = parseNumericInput(prev.entryPrice);
+        const oldSlDec = parseNumericInput(prev.stopLossPrice);
+        const pipDec = parseNumericInput(prev.pipSize) ?? new Decimal(targetInstrument.pipSize);
 
-          return {
-            ...prev,
-            entryPrice: formattedEntry,
-            stopLossPrice: nextSl,
-            conversionRate: nextConvRate,
-          };
-        });
-      }
+        let nextSl = defaultStopLossPriceFor(livePrice, targetInstrument, prev.direction);
+        if (prev.stopLossMode === 'pips') {
+          const slPipsDec = parseNumericInput(prev.stopLossPips);
+          if (slPipsDec && slPipsDec.gt(0) && pipDec.gt(0)) {
+            const dist = slPipsDec.mul(pipDec);
+            const shiftedSl =
+              prev.direction === 'long' ? nextEntryDec.minus(dist) : nextEntryDec.plus(dist);
+            if (shiftedSl.gt(0)) {
+              nextSl = formatPriceString(shiftedSl.toNumber(), targetInstrument.priceDecimals);
+            }
+          }
+        } else if (
+          preserveUserBracket &&
+          oldEntryDec &&
+          oldEntryDec.gt(0) &&
+          oldSlDec &&
+          oldSlDec.gt(0) &&
+          !oldEntryDec.eq(oldSlDec)
+        ) {
+          const slOffset = oldSlDec.minus(oldEntryDec);
+          const shiftedSl = nextEntryDec.plus(slOffset);
+          if (shiftedSl.gt(0)) {
+            nextSl = formatPriceString(shiftedSl.toNumber(), targetInstrument.priceDecimals);
+          }
+        }
+
+        let nextTpPrice = prev.takeProfitPrice;
+        if (
+          preserveUserBracket &&
+          prev.takeProfitEnabled &&
+          prev.takeProfitMode === 'price' &&
+          oldEntryDec &&
+          oldEntryDec.gt(0)
+        ) {
+          const oldTpDec = parseNumericInput(prev.takeProfitPrice);
+          if (oldTpDec && oldTpDec.gt(0) && !oldTpDec.eq(oldEntryDec)) {
+            const tpOffset = oldTpDec.minus(oldEntryDec);
+            const shiftedTp = nextEntryDec.plus(tpOffset);
+            if (shiftedTp.gt(0)) {
+              nextTpPrice = formatPriceString(shiftedTp.toNumber(), targetInstrument.priceDecimals);
+            }
+          }
+        }
+
+        const nextConvRate =
+          targetInstrument.quoteCurrency !== prev.accountCurrency &&
+          !manualConversionRef.current
+            ? (() => {
+                // If instrument itself is the conversion pair (e.g. USD/JPY on USD acct), use live quote!
+                if (
+                  targetInstrument.baseCurrency === prev.accountCurrency &&
+                  targetInstrument.quoteCurrency === prev.quoteCurrency &&
+                  prev.conversionConvention === 'account-to-quote'
+                ) {
+                  return formatCompactDecimal(livePrice, 5);
+                }
+                const derived = deriveConversionRateFromUsdMatrix(
+                  usdRates,
+                  targetInstrument.quoteCurrency,
+                  prev.accountCurrency,
+                  prev.conversionConvention,
+                );
+                return derived ? formatCompactDecimal(derived, 5) : prev.conversionRate;
+              })()
+            : prev.conversionRate;
+
+        return {
+          ...prev,
+          entryPrice: formattedEntry,
+          stopLossPrice: nextSl,
+          takeProfitPrice: nextTpPrice,
+          conversionRate: nextConvRate,
+        };
+      });
     },
     [usdRates],
+  );
+
+  // Fetch live instrument quote when instrument changes or user requests explicit sync
+  const refreshCurrentQuote = useCallback(
+    async (targetInstrument: Instrument, force = false, forceSyncEntry = false) => {
+      setLoadingQuote(true);
+      const q = await fetchInstrumentQuote(targetInstrument, usdRates, force);
+      let effectiveQuote = q;
+      const chartSnap = latestChartPriceRef.current;
+      if (
+        q.freshness === 'fallback' &&
+        chartSnap &&
+        chartSnap.instrumentId === targetInstrument.id &&
+        Number.isFinite(chartSnap.price) &&
+        chartSnap.price > 0
+      ) {
+        effectiveQuote = {
+          ...q,
+          price: chartSnap.price,
+          freshness: 'cached',
+        };
+      }
+      setQuote(effectiveQuote);
+      setLoadingQuote(false);
+
+      if (forceSyncEntry || !manualEntryRef.current) {
+        applyLiveEntryPrice(effectiveQuote.price, targetInstrument, forceSyncEntry);
+        if (forceSyncEntry) {
+          setEntrySyncNonce((n) => n + 1);
+        }
+      }
+    },
+    [usdRates, applyLiveEntryPrice],
   );
 
   useEffect(() => {
@@ -628,8 +710,27 @@ export function App() {
 
   const handleSyncEntryFromLive = useCallback(() => {
     manualEntryRef.current = false;
-    refreshCurrentQuote(instrument, true);
-  }, [instrument, refreshCurrentQuote]);
+    // Immediately snap to the current known quote (or latest live candle) for zero-latency feedback,
+    // then refresh fresh upstream quote with force=true and forceSyncEntry=true
+    const chartSnap = latestChartPriceRef.current;
+    const immediatePrice =
+      quote && quote.instrumentId === instrument.id && quote.freshness !== 'fallback'
+        ? quote.price
+        : chartSnap && chartSnap.instrumentId === instrument.id
+          ? chartSnap.price
+          : null;
+    if (immediatePrice !== null && Number.isFinite(immediatePrice) && immediatePrice > 0) {
+      applyLiveEntryPrice(immediatePrice, instrument, true);
+      setEntrySyncNonce((n) => n + 1);
+    }
+    refreshCurrentQuote(instrument, true, true);
+  }, [instrument, quote, applyLiveEntryPrice, refreshCurrentQuote]);
+
+  const handleLatestCandlePrice = useCallback((instrumentId: string, price: number) => {
+    if (Number.isFinite(price) && price > 0) {
+      latestChartPriceRef.current = { instrumentId, price };
+    }
+  }, []);
 
   const handleSyncConversionRate = useCallback(async () => {
     manualConversionRef.current = false;
@@ -1088,6 +1189,8 @@ export function App() {
                     onDragEntry={handleDragEntry}
                     onDragStopLoss={handleDragStopLoss}
                     onDragTakeProfit={handleDragTakeProfit}
+                    onLatestCandlePrice={handleLatestCandlePrice}
+                    autoScaleSignal={entrySyncNonce}
                     locale={locale}
                     t={t}
                   />

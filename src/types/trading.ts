@@ -38,6 +38,7 @@ export interface Instrument {
   unitLabelRu: string;
   unitLabelEn: string;
   tradingViewSymbol: string;
+  quoteTvSymbol?: string;
   quoteSource: QuoteSource;
   biquoteSymbol?: string;
   binanceSymbol?: string;

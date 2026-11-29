@@ -226,7 +226,8 @@ async function fetchGoldApiQuote(instrument: Instrument): Promise<LiveQuote | nu
 async function fetchProxyQuote(instrument: Instrument): Promise<LiveQuote | null> {
   const params = new URLSearchParams();
   if (instrument.yahooSymbol) params.set('symbol', instrument.yahooSymbol);
-  if (instrument.tradingViewSymbol) params.set('tv', instrument.tradingViewSymbol);
+  const tvQuery = instrument.quoteTvSymbol ?? instrument.tradingViewSymbol;
+  if (tvQuery) params.set('tv', tvQuery);
   if (instrument.biquoteSymbol) params.set('bq', instrument.biquoteSymbol);
   if (!params.toString()) return null;
 
