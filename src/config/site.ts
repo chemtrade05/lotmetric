@@ -1,7 +1,8 @@
 export const SITE_CONFIG = {
   brandName: 'LotMetric',
-  domain: 'lotmetric.app',
-  contactEmail: 'hello@lotmetric.app',
+  domain: 'lotmetric.trade',
+  origin: 'https://lotmetric.trade',
+  contactEmail: 'support@lotmetric.trade',
   defaultInstrumentId: 'EURUSD',
   defaultAccountCurrency: 'USD',
   defaultBalance: '100000',

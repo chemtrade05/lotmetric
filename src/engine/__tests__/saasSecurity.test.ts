@@ -23,7 +23,7 @@ function makeJsonReq(
   method: string,
   body?: unknown,
   cookie?: string,
-  origin = 'https://lotmetric.com',
+  origin = 'https://lotmetric.trade',
 ): Request {
   const headers: Record<string, string> = {
     Origin: origin,
@@ -31,7 +31,7 @@ function makeJsonReq(
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
 
-  return new Request(`https://lotmetric.com${path}`, {
+  return new Request(`https://lotmetric.trade${path}`, {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -47,8 +47,8 @@ describe('LotMetric Pro Zero-Trust Security, Auth, Profiles & Quick-Copy', () =>
     closeDb = sqlite.close;
     env = {
       DB: sqlite.d1,
-      APP_ORIGIN: 'https://lotmetric.com',
-      BILLING_WEBHOOK_SECRET: 'test-webhook-secret-256bit',
+      APP_ORIGIN: 'https://lotmetric.trade',
+      PADDLE_WEBHOOK_SECRET: 'pdl_ntfset_test_secret_256bit',
     };
   });
 
@@ -146,39 +146,64 @@ describe('LotMetric Pro Zero-Trust Security, Auth, Profiles & Quick-Copy', () =>
     });
     expect(freePrefRes.status).toBe(403);
 
-    // Forged billing webhook with wrong HMAC signature -> 401 UNAUTHORIZED
+    // Forged Paddle webhook with wrong HMAC signature -> 401 UNAUTHORIZED
+    const tsNow = Math.floor(Date.now() / 1000);
     const webhookPayload = JSON.stringify({
-      meta: {
-        event_name: 'subscription_created',
-        webhook_id: 'evt_1001',
-        custom_data: { user_id: user.id },
-      },
+      event_id: 'evt_paddle_1001',
+      event_type: 'subscription.activated',
+      occurred_at: new Date().toISOString(),
       data: {
-        id: 'sub_999',
-        attributes: {
-          status: 'active',
-          customer_id: 555,
+        id: 'sub_01h_paddle_999',
+        status: 'active',
+        customer_id: 'ctm_01h_555',
+        custom_data: {
+          user_id: user.id,
           user_email: 'freeuser@example.com',
-          renews_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        },
+        current_billing_period: {
+          ends_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
         },
       },
     });
     const forgedRes = await webhookRoute.onRequestPost({
-      request: new Request('https://lotmetric.com/api/billing/webhook', {
+      request: new Request('https://lotmetric.trade/api/billing/webhook', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Signature': 'deadbeef' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Paddle-Signature': `ts=${tsNow};h1=deadbeef`,
+        },
         body: webhookPayload,
       }),
       env,
     });
     expect(forgedRes.status).toBe(401);
 
-    // Valid cryptographically signed webhook -> upgrades user to Pro cleanly
-    const validSig = await signHmacSha256Hex(webhookPayload, env.BILLING_WEBHOOK_SECRET!);
-    const okHookRes = await webhookRoute.onRequestPost({
-      request: new Request('https://lotmetric.com/api/billing/webhook', {
+    // Stale replay timestamp (> 5 min old) even with mathematically valid HMAC -> rejected 401
+    const staleTs = tsNow - 600;
+    const staleH1 = await signHmacSha256Hex(`${staleTs}:${webhookPayload}`, env.PADDLE_WEBHOOK_SECRET!);
+    const staleRes = await webhookRoute.onRequestPost({
+      request: new Request('https://lotmetric.trade/api/billing/webhook', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Signature': validSig },
+        headers: {
+          'Content-Type': 'application/json',
+          'Paddle-Signature': `ts=${staleTs};h1=${staleH1}`,
+        },
+        body: webhookPayload,
+      }),
+      env,
+    });
+    expect(staleRes.status).toBe(401);
+
+    // Valid cryptographically signed Paddle webhook -> upgrades user to Pro cleanly
+    const validH1 = await signHmacSha256Hex(`${tsNow}:${webhookPayload}`, env.PADDLE_WEBHOOK_SECRET!);
+    const validPaddleHeader = `ts=${tsNow};h1=${validH1}`;
+    const okHookRes = await webhookRoute.onRequestPost({
+      request: new Request('https://lotmetric.trade/api/billing/webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Paddle-Signature': validPaddleHeader,
+        },
         body: webhookPayload,
       }),
       env,
@@ -187,9 +212,12 @@ describe('LotMetric Pro Zero-Trust Security, Auth, Profiles & Quick-Copy', () =>
 
     // Duplicate replay is safely idempotent
     const dupHookRes = await webhookRoute.onRequestPost({
-      request: new Request('https://lotmetric.com/api/billing/webhook', {
+      request: new Request('https://lotmetric.trade/api/billing/webhook', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Signature': validSig },
+        headers: {
+          'Content-Type': 'application/json',
+          'Paddle-Signature': validPaddleHeader,
+        },
         body: webhookPayload,
       }),
       env,
@@ -220,6 +248,42 @@ describe('LotMetric Pro Zero-Trust Security, Auth, Profiles & Quick-Copy', () =>
     };
     expect(prefBody.user.quickCopyEnabled).toBe(true);
     expect(prefBody.user.quickCopyLotStep).toBe('exact');
+
+    // Paddle subscription.canceled with expired billing period cleanly downgrades user back to Free
+    const cancelPayload = JSON.stringify({
+      event_id: 'evt_paddle_1002',
+      event_type: 'subscription.canceled',
+      occurred_at: new Date().toISOString(),
+      data: {
+        id: 'sub_01h_paddle_999',
+        status: 'canceled',
+        customer_id: 'ctm_01h_555',
+        current_billing_period: {
+          ends_at: new Date(Date.now() - 60_000).toISOString(),
+        },
+      },
+    });
+    const cancelH1 = await signHmacSha256Hex(`${tsNow}:${cancelPayload}`, env.PADDLE_WEBHOOK_SECRET!);
+    const cancelRes = await webhookRoute.onRequestPost({
+      request: new Request('https://lotmetric.trade/api/billing/webhook', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Paddle-Signature': `ts=${tsNow};h1=${cancelH1}`,
+        },
+        body: cancelPayload,
+      }),
+      env,
+    });
+    expect(cancelRes.status).toBe(200);
+
+    const meAfterCancel = await meRoute.onRequestGet({
+      request: makeJsonReq('/api/auth/me', 'GET', undefined, cookie),
+      env,
+    });
+    const meCancelBody = (await meAfterCancel.json()) as { user: { isPro: boolean; plan: string } };
+    expect(meCancelBody.user.isPro).toBe(false);
+    expect(meCancelBody.user.plan).toBe('free');
   });
 
   it('strictly isolates profiles & instrument specs between two Pro users (prevents cross-user read/edit/delete)', async () => {

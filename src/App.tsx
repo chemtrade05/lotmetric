@@ -6,7 +6,9 @@ import { BrokerComparison } from './components/BrokerComparison';
 import { CalculatorPanel } from './components/CalculatorPanel';
 import { Footer } from './components/Footer';
 import { GuidePanel } from './components/GuidePanel';
-import { Header } from './components/Header';
+import { Header, type AppPage } from './components/Header';
+import { LegalPage } from './components/LegalPage';
+import { PricingPage } from './components/PricingPage';
 import { SymbolModal } from './components/SymbolModal';
 import { TradingViewChart } from './components/TradingViewChart';
 import { UpgradeModal } from './components/UpgradeModal';
@@ -85,6 +87,29 @@ function defaultStopLossPriceFor(
   return formatPriceString(raw, instrument.priceDecimals);
 }
 
+function parsePageFromPath(pathname: string): AppPage {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/guide') return 'guide';
+  if (clean === '/pricing') return 'pricing';
+  if (clean === '/terms') return 'terms';
+  if (clean === '/privacy') return 'privacy';
+  if (clean === '/refund') return 'refund';
+  return 'calculator';
+}
+
+function pageToPath(page: AppPage): string {
+  return page === 'calculator' ? '/' : `/${page}`;
+}
+
+function detectInitialLocale(urlLang: string | null, savedLocale?: Locale): Locale {
+  if (urlLang === 'ru' || urlLang === 'en') return urlLang;
+  if (savedLocale === 'ru' || savedLocale === 'en') return savedLocale;
+  if (typeof navigator !== 'undefined' && navigator.language) {
+    return /^(ru|uk|be|kk)\b/i.test(navigator.language) ? 'ru' : 'en';
+  }
+  return 'en';
+}
+
 export function App() {
   const initialPrefs = useMemo(() => readStoredPrefs(), []);
   const monetization = useMemo(() => getMonetizationConfig(), []);
@@ -94,14 +119,34 @@ export function App() {
     [],
   );
 
-  const [locale, setLocale] = useState<Locale>(() => {
-    const urlLang = initialUrlParams.get('lang');
-    if (urlLang === 'ru' || urlLang === 'en') return urlLang;
-    if (initialPrefs.locale === 'ru' || initialPrefs.locale === 'en') return initialPrefs.locale;
-    return 'ru';
-  });
+  const [locale, setLocale] = useState<Locale>(() =>
+    detectInitialLocale(initialUrlParams.get('lang'), initialPrefs.locale),
+  );
 
-  const [activeTab, setActiveTab] = useState<'calculator' | 'guide'>('calculator');
+  const [activePage, setActivePage] = useState<AppPage>(() =>
+    typeof window !== 'undefined' ? parsePageFromPath(window.location.pathname) : 'calculator',
+  );
+
+  const navigate = useCallback((targetPath: string) => {
+    const nextPage = parsePageFromPath(targetPath);
+    setActivePage(nextPage);
+    if (typeof window !== 'undefined') {
+      const normalized = pageToPath(nextPage);
+      if (window.location.pathname !== normalized) {
+        window.history.pushState(null, '', normalized);
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setActivePage(parsePageFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
   const [symbolModalOpen, setSymbolModalOpen] = useState(false);
   const [authModalState, setAuthModalState] = useState<{
     open: boolean;
@@ -384,11 +429,24 @@ export function App() {
 
   const t = useMemo(() => getDictionary(locale), [locale]);
 
-  // Update document language and title
+  // Update document language and title per active route
   useEffect(() => {
     document.documentElement.lang = locale;
-    document.title = `${instrument.displaySymbol} · ${t.meta.title}`;
-  }, [locale, instrument.displaySymbol, t.meta.title]);
+    const isRu = locale === 'ru';
+    if (activePage === 'pricing') {
+      document.title = isRu ? 'Тарифы · LotMetric Pro' : 'Pricing · LotMetric Pro';
+    } else if (activePage === 'terms') {
+      document.title = isRu ? 'Условия использования · LotMetric' : 'Terms of Service · LotMetric';
+    } else if (activePage === 'privacy') {
+      document.title = isRu ? 'Политика конфиденциальности · LotMetric' : 'Privacy Policy · LotMetric';
+    } else if (activePage === 'refund') {
+      document.title = isRu ? 'Политика возврата · LotMetric' : 'Refund Policy · LotMetric';
+    } else if (activePage === 'guide') {
+      document.title = isRu ? 'Справочник и примеры · LotMetric' : 'Guide & Examples · LotMetric';
+    } else {
+      document.title = `${instrument.displaySymbol} · ${t.meta.title}`;
+    }
+  }, [locale, activePage, instrument.displaySymbol, t.meta.title]);
 
   // Persist user preferences in localStorage
   useEffect(() => {
@@ -401,15 +459,15 @@ export function App() {
     });
   }, [locale, input.accountCurrency, input.accountBalance, favorites, recents]);
 
-  // Keep clean URL query params in sync (?s=EUR.USD&acct=USD) while preserving ?clean=1
+  // Keep clean URL query params in sync (?s=EUR.USD&acct=USD) on the Calculator view only
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || activePage !== 'calculator') return;
     const params = new URLSearchParams(window.location.search);
     params.set('s', instrument.urlSlug);
     params.set('acct', input.accountCurrency);
-    const nextUrl = `${window.location.pathname}?${params.toString()}`;
+    const nextUrl = `/?${params.toString()}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [instrument.urlSlug, input.accountCurrency]);
+  }, [activePage, instrument.urlSlug, input.accountCurrency]);
 
   // Global "/" shortcut to open Symbol Search Modal
   useEffect(() => {
@@ -1070,10 +1128,9 @@ export function App() {
         takeProfitPrice: example.entryPrice,
       });
 
-      setActiveTab('calculator');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigate('/');
     },
-    [usdRates],
+    [usdRates, navigate],
   );
 
   const handleToggleFavorite = useCallback((id: string) => {
@@ -1356,8 +1413,8 @@ export function App() {
         <Header
           locale={locale}
           onLocaleChange={setLocale}
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
+          activePage={activePage}
+          onNavigate={navigate}
           instrument={instrument}
           quote={quote}
           onOpenSymbolModal={() => setSymbolModalOpen(true)}
@@ -1396,7 +1453,7 @@ export function App() {
         )}
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-6 sm:px-6 lg:py-6">
-          {activeTab === 'calculator' ? (
+          {activePage === 'calculator' ? (
             <div className="space-y-6">
               {/* Primary 2-column tool workspace: Calculator + Exact-Aligned Sticky Chart */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
@@ -1461,15 +1518,23 @@ export function App() {
               {/* Native broker specifications comparison block (hidden for Pro & ?clean=1) */}
               <BrokerComparison config={monetization} isPro={isPro} locale={locale} t={t} />
             </div>
-          ) : (
+          ) : activePage === 'guide' ? (
             <div className="space-y-6">
               <GuidePanel onLoadExample={handleLoadExample} t={t} />
               <AdSlot variant="leaderboard" config={monetization} isPro={isPro} t={t} />
             </div>
+          ) : activePage === 'pricing' ? (
+            <PricingPage
+              locale={locale}
+              onNavigate={navigate}
+              onOpenAuth={(mode) => setAuthModalState({ open: true, mode })}
+            />
+          ) : (
+            <LegalPage doc={activePage} locale={locale} onNavigate={navigate} />
           )}
         </main>
 
-        <Footer t={t} />
+        <Footer locale={locale} onNavigate={navigate} t={t} />
       </div>
 
       <SymbolModal
@@ -1497,6 +1562,7 @@ export function App() {
         open={upgradeModalOpen}
         onClose={() => setUpgradeModalOpen(false)}
         onOpenAuth={(mode) => setAuthModalState({ open: true, mode })}
+        onNavigate={navigate}
         locale={locale}
       />
     </div>

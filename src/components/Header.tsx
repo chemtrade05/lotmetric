@@ -7,11 +7,13 @@ import { saasApi } from '../services/api';
 import type { TranslationDictionary } from '../i18n/types';
 import type { Instrument, LiveQuote, Locale } from '../types/trading';
 
+export type AppPage = 'calculator' | 'guide' | 'pricing' | 'terms' | 'privacy' | 'refund';
+
 interface HeaderProps {
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
-  activeTab: 'calculator' | 'guide';
-  onTabChange: (tab: 'calculator' | 'guide') => void;
+  activePage: AppPage;
+  onNavigate: (path: string) => void;
   instrument: Instrument;
   quote: LiveQuote | null;
   onOpenSymbolModal: () => void;
@@ -23,8 +25,8 @@ interface HeaderProps {
 export function Header({
   locale,
   onLocaleChange,
-  activeTab,
-  onTabChange,
+  activePage,
+  onNavigate,
   instrument,
   quote,
   onOpenSymbolModal,
@@ -69,6 +71,12 @@ export function Header({
     }
   };
 
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNavigate(path);
+  };
+
   return (
     <header
       data-app-header="true"
@@ -77,9 +85,9 @@ export function Header({
       <div className="mx-auto flex max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 md:h-full md:py-0">
         {/* Brand + primary workspace tabs */}
         <div className="flex items-center gap-5">
-          <button
-            type="button"
-            onClick={() => onTabChange('calculator')}
+          <a
+            href="/"
+            onClick={(e) => handleNavClick(e, '/')}
             className="flex items-center gap-2.5 text-left focus:outline-none"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-[9px] border border-[#382C59] bg-[#161224]">
@@ -101,34 +109,45 @@ export function Header({
             <span className="text-[16px] font-bold tracking-tight text-[#F3F0FA]">
               {SITE_CONFIG.brandName}
             </span>
-          </button>
+          </a>
 
           <nav
             aria-label="Workspace sections"
             className="hidden items-center rounded-[10px] border border-[#251E39] bg-[#120F1D] p-0.5 md:flex"
           >
-            <button
-              type="button"
-              onClick={() => onTabChange('calculator')}
+            <a
+              href="/"
+              onClick={(e) => handleNavClick(e, '/')}
               className={`rounded-[8px] px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                activeTab === 'calculator'
+                activePage === 'calculator'
                   ? 'bg-[#241C3B] text-[#F3F0FA]'
                   : 'text-[#978CB5] hover:text-[#DDD6F3]'
               }`}
             >
               {t.nav.calculator}
-            </button>
-            <button
-              type="button"
-              onClick={() => onTabChange('guide')}
+            </a>
+            <a
+              href="/guide"
+              onClick={(e) => handleNavClick(e, '/guide')}
               className={`rounded-[8px] px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                activeTab === 'guide'
+                activePage === 'guide'
                   ? 'bg-[#241C3B] text-[#F3F0FA]'
                   : 'text-[#978CB5] hover:text-[#DDD6F3]'
               }`}
             >
               {t.nav.guide}
-            </button>
+            </a>
+            <a
+              href="/pricing"
+              onClick={(e) => handleNavClick(e, '/pricing')}
+              className={`rounded-[8px] px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
+                activePage === 'pricing'
+                  ? 'bg-[#241C3B] text-[#F3F0FA]'
+                  : 'text-[#978CB5] hover:text-[#DDD6F3]'
+              }`}
+            >
+              {isRu ? 'Тарифы' : 'Pricing'}
+            </a>
           </nav>
         </div>
 
@@ -305,29 +324,40 @@ export function Header({
 
       {/* Mobile workspace tabs */}
       <div className="border-t border-[#1E1830] px-4 py-2 md:hidden">
-        <div className="grid grid-cols-2 rounded-[10px] border border-[#251E39] bg-[#120F1D] p-0.5">
-          <button
-            type="button"
-            onClick={() => onTabChange('calculator')}
-            className={`rounded-[8px] py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === 'calculator'
+        <div className="grid grid-cols-3 rounded-[10px] border border-[#251E39] bg-[#120F1D] p-0.5">
+          <a
+            href="/"
+            onClick={(e) => handleNavClick(e, '/')}
+            className={`rounded-[8px] py-1.5 text-center text-xs font-semibold transition-colors ${
+              activePage === 'calculator'
                 ? 'bg-[#241C3B] text-[#F3F0FA]'
                 : 'text-[#978CB5]'
             }`}
           >
             {t.nav.calculator}
-          </button>
-          <button
-            type="button"
-            onClick={() => onTabChange('guide')}
-            className={`rounded-[8px] py-1.5 text-xs font-semibold transition-colors ${
-              activeTab === 'guide'
+          </a>
+          <a
+            href="/guide"
+            onClick={(e) => handleNavClick(e, '/guide')}
+            className={`rounded-[8px] py-1.5 text-center text-xs font-semibold transition-colors ${
+              activePage === 'guide'
                 ? 'bg-[#241C3B] text-[#F3F0FA]'
                 : 'text-[#978CB5]'
             }`}
           >
             {t.nav.guide}
-          </button>
+          </a>
+          <a
+            href="/pricing"
+            onClick={(e) => handleNavClick(e, '/pricing')}
+            className={`rounded-[8px] py-1.5 text-center text-xs font-semibold transition-colors ${
+              activePage === 'pricing'
+                ? 'bg-[#241C3B] text-[#F3F0FA]'
+                : 'text-[#978CB5]'
+            }`}
+          >
+            {isRu ? 'Тарифы' : 'Pricing'}
+          </a>
         </div>
       </div>
     </header>

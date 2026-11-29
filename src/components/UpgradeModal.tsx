@@ -1,19 +1,35 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Crown, Layers, Shield, Sparkles, X, Zap } from 'lucide-react';
+import { SITE_CONFIG } from '../config/site';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, saasApi } from '../services/api';
+import { openPaddleOverlayCheckout } from '../services/paddle';
 import type { Locale } from '../types/trading';
 
 interface UpgradeModalProps {
   open: boolean;
   onClose: () => void;
   onOpenAuth: (mode: 'login' | 'register') => void;
+  onNavigate?: (path: string) => void;
   locale: Locale;
 }
 
-export function UpgradeModal({ open, onClose, onOpenAuth, locale }: UpgradeModalProps) {
-  const { user, isPro, billingConfigured } = useAuth();
+export function UpgradeModal({
+  open,
+  onClose,
+  onOpenAuth,
+  onNavigate,
+  locale,
+}: UpgradeModalProps) {
+  const {
+    user,
+    isPro,
+    billingConfigured,
+    paddleClientToken,
+    paddleEnvironment,
+    refreshSession,
+  } = useAuth();
   const [interval, setInterval] = useState<'monthly' | 'annual'>('monthly');
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -91,14 +107,38 @@ export function UpgradeModal({ open, onClose, onOpenAuth, locale }: UpgradeModal
     }
     setLoading(true);
     try {
-      const { url } = await saasApi.createCheckout(interval);
-      window.location.href = url;
+      const res = await saasApi.createCheckout(interval);
+      if (res.provider === 'paddle' && res.transactionId && (res.clientToken || paddleClientToken)) {
+        const opened = await openPaddleOverlayCheckout({
+          token: res.clientToken || paddleClientToken || '',
+          environment: res.environment || paddleEnvironment,
+          transactionId: res.transactionId,
+          email: user.email,
+          locale,
+          successUrl: `${SITE_CONFIG.origin}/pricing?upgraded=1`,
+          onCompleted: () => {
+            onClose();
+            void refreshSession();
+            window.setTimeout(() => void refreshSession(), 2500);
+          },
+        });
+        if (opened) return;
+      }
+      if (res.url) {
+        window.location.href = res.url;
+        return;
+      }
+      setNotice(
+        isRu
+          ? 'Оплата через Paddle проходит финальную активацию для lotmetric.trade. Попробуйте чуть позже.'
+          : 'Live Paddle checkout for lotmetric.trade is finishing verification. Please try again shortly.',
+      );
     } catch (err) {
       if (err instanceof ApiError && err.code === 'BILLING_NOT_CONFIGURED') {
         setNotice(
           isRu
-            ? 'Онлайн-оплата (Lemon Squeezy / Paddle) будет активирована сразу после привязки собственного домена. Ваш аккаунт уже создан — статус Pro активируется автоматически после подключения платежей.'
-            : 'Live card checkout (Lemon Squeezy / Paddle) will be enabled as soon as the custom domain is live. Your account is ready for automatic Pro activation.',
+            ? 'Онлайн-оплата через Paddle проходит финальную верификацию для домена lotmetric.trade. Ваш аккаунт уже готов — подписка активируется автоматически сразу после запуска.'
+            : 'Live card checkout via Paddle is completing domain verification for lotmetric.trade. Your account is ready for instant Pro activation.',
         );
       } else {
         setNotice(
@@ -264,6 +304,47 @@ export function UpgradeModal({ open, onClose, onOpenAuth, locale }: UpgradeModal
               </span>
             </button>
           )}
+
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-0.5 text-[11px] text-[#7D719E]">
+            <span>{isRu ? 'Оплата через Paddle · возврат 14 дней' : 'Billed by Paddle · 14-day refund policy'}</span>
+            {onNavigate && (
+              <>
+                <a
+                  href="/pricing"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onClose();
+                    onNavigate('/pricing');
+                  }}
+                  className="underline hover:text-[#D5CBF7]"
+                >
+                  {isRu ? 'Тарифы' : 'Pricing'}
+                </a>
+                <a
+                  href="/terms"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onClose();
+                    onNavigate('/terms');
+                  }}
+                  className="underline hover:text-[#D5CBF7]"
+                >
+                  {isRu ? 'Условия' : 'Terms'}
+                </a>
+                <a
+                  href="/refund"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onClose();
+                    onNavigate('/refund');
+                  }}
+                  className="underline hover:text-[#D5CBF7]"
+                >
+                  {isRu ? 'Возврат' : 'Refunds'}
+                </a>
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>,

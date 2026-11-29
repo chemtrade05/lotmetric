@@ -15,6 +15,12 @@ export interface Env {
   APP_ORIGIN?: string;
   RESEND_API_KEY?: string;
   RESEND_FROM?: string;
+  PADDLE_API_KEY?: string;
+  PADDLE_CLIENT_TOKEN?: string;
+  PADDLE_WEBHOOK_SECRET?: string;
+  PADDLE_PRICE_MONTHLY_ID?: string;
+  PADDLE_PRICE_ANNUAL_ID?: string;
+  PADDLE_ENVIRONMENT?: string;
   BILLING_PROVIDER?: string;
   BILLING_WEBHOOK_SECRET?: string;
   BILLING_CHECKOUT_MONTHLY_URL?: string;

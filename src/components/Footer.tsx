@@ -1,14 +1,24 @@
 import { useState } from 'react';
 import { SITE_CONFIG } from '../config/site';
 import type { TranslationDictionary } from '../i18n/types';
+import type { Locale } from '../types/trading';
 import { LegalModal } from './LegalModal';
 
 interface FooterProps {
+  locale: Locale;
+  onNavigate: (path: string) => void;
   t: TranslationDictionary;
 }
 
-export function Footer({ t }: FooterProps) {
-  const [legalDoc, setLegalDoc] = useState<'disclaimer' | 'privacy' | null>(null);
+export function Footer({ locale, onNavigate, t }: FooterProps) {
+  const [disclaimerOpen, setDisclaimerOpen] = useState(false);
+  const isRu = locale === 'ru';
+
+  const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, path: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onNavigate(path);
+  };
 
   return (
     <>
@@ -20,21 +30,48 @@ export function Footer({ t }: FooterProps) {
             <span>{t.footer.tagline}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <a
+              href="/pricing"
+              onClick={(e) => handleLinkClick(e, '/pricing')}
+              className="transition-colors hover:text-[#DDD6F3]"
+            >
+              {isRu ? 'Тарифы' : 'Pricing'}
+            </a>
+            <a
+              href="/terms"
+              onClick={(e) => handleLinkClick(e, '/terms')}
+              className="transition-colors hover:text-[#DDD6F3]"
+            >
+              {isRu ? 'Условия' : 'Terms'}
+            </a>
+            <a
+              href="/privacy"
+              onClick={(e) => handleLinkClick(e, '/privacy')}
+              className="transition-colors hover:text-[#DDD6F3]"
+            >
+              {isRu ? 'Конфиденциальность' : 'Privacy'}
+            </a>
+            <a
+              href="/refund"
+              onClick={(e) => handleLinkClick(e, '/refund')}
+              className="transition-colors hover:text-[#DDD6F3]"
+            >
+              {isRu ? 'Возврат' : 'Refunds'}
+            </a>
             <button
               type="button"
-              onClick={() => setLegalDoc('disclaimer')}
+              onClick={() => setDisclaimerOpen(true)}
               className="transition-colors hover:text-[#DDD6F3]"
             >
               {t.footer.disclaimerBtn}
             </button>
-            <button
-              type="button"
-              onClick={() => setLegalDoc('privacy')}
-              className="transition-colors hover:text-[#DDD6F3]"
+            <a
+              href={`mailto:${SITE_CONFIG.contactEmail}`}
+              className="font-mono text-[11px] text-[#9689B8] transition-colors hover:text-[#DDD6F3]"
             >
-              {t.footer.privacyBtn}
-            </button>
+              {SITE_CONFIG.contactEmail}
+            </a>
             <span className="font-mono text-[11px] text-[#5F567A]">
               © {new Date().getFullYear()} {SITE_CONFIG.brandName}
             </span>
@@ -43,18 +80,11 @@ export function Footer({ t }: FooterProps) {
       </footer>
 
       <LegalModal
-        open={legalDoc === 'disclaimer'}
+        open={disclaimerOpen}
         title={t.footer.disclaimerTitle}
         paragraphs={t.footer.disclaimerBody}
         closeLabel={t.footer.close}
-        onClose={() => setLegalDoc(null)}
-      />
-      <LegalModal
-        open={legalDoc === 'privacy'}
-        title={t.footer.privacyTitle}
-        paragraphs={t.footer.privacyBody}
-        closeLabel={t.footer.close}
-        onClose={() => setLegalDoc(null)}
+        onClose={() => setDisclaimerOpen(false)}
       />
     </>
   );

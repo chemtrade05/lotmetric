@@ -2,6 +2,10 @@ name = "lotmetric"
 compatibility_date = "2026-11-28"
 pages_build_output_dir = "dist"
 
+[vars]
+APP_ORIGIN = "https://lotmetric.trade"
+RESEND_FROM = "LotMetric <noreply@lotmetric.trade>"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "lotmetric-db"

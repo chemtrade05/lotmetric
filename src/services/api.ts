@@ -99,6 +99,8 @@ export const saasApi = {
       user: PublicUser | null;
       profiles: AccountProfile[];
       billingConfigured: boolean;
+      paddleClientToken?: string | null;
+      paddleEnvironment?: 'sandbox' | 'production';
     }>('/api/auth/me', { method: 'GET' });
   },
 
@@ -239,7 +241,13 @@ export const saasApi = {
   },
 
   createCheckout(interval: 'monthly' | 'annual') {
-    return apiRequest<{ url: string }>('/api/billing/checkout', {
+    return apiRequest<{
+      provider?: 'paddle' | 'link';
+      url?: string | null;
+      transactionId?: string;
+      clientToken?: string | null;
+      environment?: 'sandbox' | 'production';
+    }>('/api/billing/checkout', {
       method: 'POST',
       body: JSON.stringify({ interval }),
     });

@@ -11,7 +11,7 @@ async function sendViaResend(env: Env, params: SendEmailParams): Promise<boolean
     return false;
   }
   try {
-    const from = env.RESEND_FROM || 'LotMetric <noreply@lotmetric.com>';
+    const from = env.RESEND_FROM || 'LotMetric <noreply@lotmetric.trade>';
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {

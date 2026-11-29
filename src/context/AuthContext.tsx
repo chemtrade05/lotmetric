@@ -22,6 +22,8 @@ interface AuthContextValue {
   isPro: boolean;
   loading: boolean;
   billingConfigured: boolean;
+  paddleClientToken: string | null;
+  paddleEnvironment: 'sandbox' | 'production';
   profiles: AccountProfile[];
   activeProfileId: string | null;
   activeProfile: AccountProfile | null;
@@ -77,6 +79,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [loading, setLoading] = useState(true);
   const [billingConfigured, setBillingConfigured] = useState(false);
+  const [paddleClientToken, setPaddleClientToken] = useState<string | null>(null);
+  const [paddleEnvironment, setPaddleEnvironment] = useState<'sandbox' | 'production'>('production');
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [emailNotice, setEmailNotice] = useState<'verified' | 'verify_failed' | null>(null);
   const [resetTokenFromUrl, setResetTokenFromUrl] = useState<string | null>(null);
@@ -104,6 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const res = await saasApi.getSession();
       setUser(res.user);
       setBillingConfigured(res.billingConfigured);
+      setPaddleClientToken(res.paddleClientToken ?? null);
+      setPaddleEnvironment(res.paddleEnvironment === 'sandbox' ? 'sandbox' : 'production');
       syncProfilesList(res.profiles);
     } catch {
       setUser(null);
@@ -281,6 +287,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isPro: Boolean(user?.isPro),
       loading,
       billingConfigured,
+      paddleClientToken,
+      paddleEnvironment,
       profiles,
       activeProfileId,
       activeProfile,
@@ -305,6 +313,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       billingConfigured,
+      paddleClientToken,
+      paddleEnvironment,
       profiles,
       activeProfileId,
       activeProfile,
