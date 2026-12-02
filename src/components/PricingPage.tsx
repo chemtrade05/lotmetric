@@ -110,15 +110,15 @@ export function PricingPage({ locale, onNavigate, onOpenAuth }: PricingPageProps
 
   const freeFeatures = isRu
     ? [
-        'Все 72 инструмента: Форекс, металлы, сырьё, крипта, индексы и акции CFD',
-        '27 валют депозита с автоподбором кросс-курсов конвертации',
+        'Все 72 инструмента: Форекс, металлы, сырьё, крипта, индексы и акции',
+        '27 валют расчёта с автоподбором кросс-курсов конвертации',
         'Интерактивный график с перетаскиванием Entry, Stop-Loss и Take-Profit',
         'Режим TradingView + сетка Risk/Reward (1:1 — 1:5)',
         'Локальное сохранение избранных тикеров и настроек в браузере',
       ]
     : [
-        'All 72 instruments: Forex, Metals, Commodities, Crypto, Indices & Stock CFDs',
-        '27 deposit currencies with automatic cross-rate conversion',
+        'All 72 instruments: Forex, Metals, Commodities, Crypto, Indices & Equities',
+        '27 account currencies with automatic cross-rate conversion',
         'Interactive candlestick levels with draggable Entry, SL & TP handles',
         'Embedded TradingView mode + Risk/Reward target ladder (1:1 – 1:5)',
         'Local browser persistence for favorites, recents & currency preference',

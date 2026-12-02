@@ -16,7 +16,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  ExternalLink,
   Link2,
   Lock,
   MoveVertical,
@@ -779,7 +778,6 @@ export function TradingViewChart({
         ? 'bg-[#E5A94C]'
         : 'bg-[#7D729B]';
 
-  const externalUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(instrument.tradingViewSymbol)}`;
   const activeTarget = draggingTarget ?? hoveredTarget;
   const isNsCursor =
     activeTarget === 'entry'
@@ -800,9 +798,6 @@ export function TradingViewChart({
           <span className="shrink-0 font-mono text-sm font-bold text-[#F3F0FA]">
             {instrument.displaySymbol}
           </span>
-          <span className="hidden truncate rounded-md border border-[#2A2242] bg-[#181328] px-2 py-0.5 font-mono text-[11px] text-[#9A8DBB] sm:inline-block">
-            {instrument.tradingViewSymbol}
-          </span>
           {quote && (
             <span
               title={
@@ -810,7 +805,9 @@ export function TradingViewChart({
                   ? locale === 'ru'
                     ? 'Рынок закрыт на выходные (Пт 22:00 – Вс 22:00 UTC). Показана цена закрытия.'
                     : 'Market closed for the weekend (Fri 22:00 – Sun 22:00 UTC). Showing closing price.'
-                  : `${quote.provider}`
+                  : locale === 'ru'
+                    ? 'Справочная рыночная котировка'
+                    : 'Reference market quote'
               }
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#28213D] bg-[#151123] px-2 py-0.5 text-[11px] text-[#C8BEE3]"
             >
@@ -859,17 +856,6 @@ export function TradingViewChart({
               className={`h-3.5 w-3.5 ${loadingQuote || loadingCandles ? 'animate-spin' : ''}`}
             />
           </button>
-
-          <a
-            href={externalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={t.chart.openExternal}
-            aria-label={t.chart.openExternal}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] border border-[#2A2240] bg-[#161224] text-[#B0A4CF] transition-colors hover:border-[#433668] hover:text-[#F3F0FA]"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
 
           <button
             type="button"

@@ -159,7 +159,7 @@ export function ResultsTray({
   const handleCopySummary = async () => {
     if (!result.valid) return;
     const lines = [
-      `${instrument.displaySymbol} · ${result.direction === 'long' ? 'BUY (LONG)' : 'SELL (SHORT)'}`,
+      `${instrument.displaySymbol} · ${result.direction === 'long' ? 'LONG' : 'SHORT'}`,
       `${t.results.lotsLabel}: ${lotsText} (${unitsText} ${unitLabel})`,
       `${t.results.riskMoneyLabel}: ${riskMoneyText} (${riskPercentText})`,
       `${t.results.stopDistance}: ${formatNumber(result.stopLossPips, locale, 0, 1)} ${t.results.pipsUnit}`,

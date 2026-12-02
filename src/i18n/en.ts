@@ -2,9 +2,9 @@ import type { TranslationDictionary } from './types';
 
 export const en: TranslationDictionary = {
   meta: {
-    title: 'LotMetric — Position Size & Risk Calculator (Forex, Gold, Crypto, CFD)',
+    title: 'LotMetric — Position Size & Risk Calculator (Forex, Gold, Crypto, Indices & Equities)',
     description:
-      'Accurate lot size, units, pip value, and Risk/Reward calculator across Forex, Gold (XAU/USD), Crypto, Indices, and Stock CFDs with live quotes and TradingView chart.',
+      'Accurate lot size, units, pip value, and Risk/Reward calculator across Forex, Gold (XAU/USD), Crypto, Indices, and Equities with live quotes and interactive charts.',
   },
   nav: {
     calculator: 'Calculator',
@@ -43,8 +43,8 @@ export const en: TranslationDictionary = {
     modePips: 'By Pips',
     modePrice: 'By Price',
     directionLabel: 'Direction',
-    long: 'Buy (Long)',
-    short: 'Sell (Short)',
+    long: 'Long',
+    short: 'Short',
     autoDetected: 'auto from price',
     stopLossPips: 'Stop-Loss (pips)',
     stopLossPipsTooltip:
@@ -367,7 +367,7 @@ export const en: TranslationDictionary = {
     privacyBody: [
       'LotMetric requires no user registration, stores no personal data on backend servers, and executes all position size calculations locally in your browser.',
       'Interface preferences (selected language, account currency, recent/favorite symbols, and short-term quote caches) are stored exclusively in browser localStorage and can be cleared anytime.',
-      'To display live market quotes and interactive charts, the application connects to public market-data feeds and the embedded TradingView widget. When advertising or affiliate placements are enabled, third-party networks (such as Google AdSense) may set cookies governed by their respective privacy policies.',
+      'To display live market quotes and interactive charts, the application connects to public market-data feeds and the embedded TradingView widget. When display advertising is enabled, third-party networks (such as Google AdSense) may set cookies governed by their respective privacy policies.',
     ],
     close: 'Close',
   },
