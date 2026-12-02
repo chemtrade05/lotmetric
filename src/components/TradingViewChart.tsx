@@ -982,7 +982,9 @@ export function TradingViewChart({
               {/* Subtle top-left feed badge + interactive drag status */}
               <div className="pointer-events-none absolute top-2 left-2.5 z-10 flex items-center gap-1.5">
                 <span className="rounded-md border border-[#241D37]/80 bg-[#0E0B18]/78 px-2 py-0.5 text-[10px] text-[#8B7FAE] backdrop-blur-xs">
-                  {candleProvider || 'Market Feed'}
+                  {candleProvider === 'MT5 Broker Feed'
+                    ? 'Market Data Feed'
+                    : candleProvider || 'Market Data Feed'}
                 </span>
 
                 {activeTarget && isNsCursor && (

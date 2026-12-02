@@ -177,8 +177,8 @@ export function ProfileTabsBar({
           <Layers className="h-3.5 w-3.5 shrink-0 text-[#8B6CE8]" />
           <span className="truncate">
             {isRu
-              ? 'Шаблоны проп-счетов и контрактов брокеров (FTMO, The5ers, ECN)'
-              : 'Cloud prop-firm & broker templates (FTMO, The5ers, ECN specs)'}
+              ? 'Облачные профили расчётов и пользовательские параметры контрактов'
+              : 'Cloud calculation profiles & custom per-symbol contract presets'}
           </span>
         </div>
         <button
@@ -207,8 +207,8 @@ export function ProfileTabsBar({
                 <Plus className="h-3.5 w-3.5" />
                 <span>
                   {isRu
-                    ? 'Создать первый шаблон счёта (FTMO / брокер)'
-                    : 'Create your first account template (FTMO / broker)'}
+                    ? 'Создать первый профиль расчётов'
+                    : 'Create your first calculation profile'}
                 </span>
               </button>
             ) : (
@@ -316,11 +316,11 @@ export function ProfileTabsBar({
                 <h3 className="text-sm font-bold text-[#F3F0FA]">
                   {modalMode === 'create'
                     ? isRu
-                      ? 'Новый шаблон счёта / проп-компании'
-                      : 'New Account / Prop-Firm Template'
+                      ? 'Новый профиль расчётов'
+                      : 'New Calculation Profile'
                     : isRu
-                      ? 'Редактировать шаблон'
-                      : 'Edit Account Template'}
+                      ? 'Редактировать профиль'
+                      : 'Edit Calculation Profile'}
                 </h3>
                 <button
                   type="button"
@@ -341,7 +341,7 @@ export function ProfileTabsBar({
                 {modalMode === 'create' && (
                   <div>
                     <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#8C80AF]">
-                      {isRu ? 'Быстрый старт (готовые пресеты)' : 'Quick-Start Prop & Broker Presets'}
+                      {isRu ? 'Быстрый старт (готовые пресеты)' : 'Quick-Start Calculation Presets'}
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {PROP_STARTER_PRESETS.map((preset) => (
@@ -381,7 +381,7 @@ export function ProfileTabsBar({
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-[#C6BCE0]">
-                        {isRu ? 'Название вкладки' : 'Template name'}
+                        {isRu ? 'Название профиля' : 'Profile name'}
                       </label>
                       <input
                         type="text"
@@ -389,13 +389,13 @@ export function ProfileTabsBar({
                         maxLength={40}
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder={isRu ? 'Например, FTMO 100k' : 'e.g. FTMO 100k'}
+                        placeholder={isRu ? 'Например, 100k Стандарт' : 'e.g. 100k Standard'}
                         className={INPUT_CLASS}
                       />
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-[#C6BCE0]">
-                        {isRu ? 'Брокер / Проп-фирма' : 'Broker / Prop Firm'}
+                        {isRu ? 'Метка / тег' : 'Label / Tag'}
                       </label>
                       <input
                         type="text"

@@ -32,13 +32,13 @@ export const en: TranslationDictionary = {
   },
   form: {
     heading: 'Position Size Calculator',
-    subtitle: 'Exact lot sizing & risk control aligned with MT4 / MT5 and CFD contract specs',
+    subtitle: 'Standalone mathematical calculator for position sizing, pip value & Risk/Reward across 72 symbols',
     instrument: 'Instrument',
     instrumentTooltip:
-      'Trading market: Forex pair, precious metal (XAU/USD), cryptocurrency, index, or stock CFD. Click to search (shortcut /).',
+      'Financial instrument: Forex pair, precious metal (XAU/USD), cryptocurrency, index, or equity reference. Click to search (shortcut /).',
     accountCurrency: 'Account Currency',
     accountCurrencyTooltip:
-      'Base currency of your trading account. When it differs from the instrument quote currency, the conversion rate is fetched automatically.',
+      'Base currency used for calculation. When it differs from the instrument quote currency, the conversion rate is fetched automatically.',
     stopLossModeLabel: 'Stop-Loss Input',
     modePips: 'By Pips',
     modePrice: 'By Price',
@@ -51,30 +51,30 @@ export const en: TranslationDictionary = {
       'Distance from entry to invalidation in minimum quote pips (5-digit points). For EUR/USD, 1 pip = 0.00001 (500 pips = 0.00500).',
     pipSize: 'Pip Size (1 pip)',
     pipSizeTooltip:
-      'Minimum price tick (last quote decimal): 0.00001 for 5-digit Forex pairs, 0.001 for 3-digit JPY pairs, 0.01 for XAU/USD, BTC/USD, SOL/USD, and equities. Editable to match your broker.',
+      'Minimum price tick (last quote decimal): 0.00001 for 5-digit Forex pairs, 0.001 for 3-digit JPY pairs, 0.01 for XAU/USD, BTC/USD, SOL/USD, and equities. Editable to match any custom contract specification.',
     entryPrice: 'Entry Price',
     entryPriceTooltip:
-      'Planned order execution price. Auto-populated from live quotes and freely editable for limit or stop entries.',
+      'Reference entry price level for calculation. Auto-populated from reference market quotes and freely editable.',
     entryPriceOptionalHint: 'for TP levels & notional',
     stopLossPrice: 'Stop-Loss Price',
     stopLossPriceTooltip:
-      'Price level where your position exits at a loss. Trade direction (Long vs Short) is inferred automatically from Entry vs Stop-Loss.',
+      'Reference price level for stop-loss distance calculation. Direction (Long vs Short) is inferred automatically from Entry vs Stop-Loss.',
     derivedStopPips: 'Stop distance',
     conversionRate: 'Conversion Rate',
     conversionRateTooltip:
-      'Live exchange rate converting P&L from the instrument quote currency into your deposit currency. Auto-fetched and manually editable.',
+      'Reference exchange rate converting P&L from the instrument quote currency into your calculation currency. Auto-fetched and manually editable.',
     flipConvention: 'Invert quote convention',
     accountBalance: 'Account Balance',
     accountBalanceTooltip:
-      'Current account balance or equity used as the base when calculating percentage risk per trade.',
+      'Reference balance amount used as the mathematical base when calculating percentage risk.',
     riskLabel: 'Risk',
     riskTooltip:
-      'Maximum capital you are willing to lose if stopped out — expressed as a % of balance (typically 0.5%–2%) or a fixed monetary amount.',
+      'Hypothetical risk budget used in the calculation — expressed as a % of balance (commonly 0.5%–2%) or a fixed monetary amount.',
     riskPercent: '%',
     riskMoney: 'Money',
     contractSize: 'Contract Size (units per 1 lot)',
     contractSizeTooltip:
-      'Units of base asset in 1.00 standard lot. Forex is typically 100,000; Gold XAU/USD = 100 oz; Crypto/Indices/Stocks are often 1 (sometimes 10 or 20). Verify in MT4/MT5: Market Watch → Right-click → Specification → Contract Size.',
+      'Units of base asset in 1.00 standard lot. Forex is typically 100,000; Gold XAU/USD = 100 oz; Crypto, Indices, and Equities are commonly 1 (or 10 / 20 depending on the contract specification).',
     contractPresetsLabel: 'Presets:',
     takeProfitSection: 'Take Profit & Risk / Reward',
     takeProfitTooltip:
@@ -99,7 +99,7 @@ export const en: TranslationDictionary = {
   results: {
     lotsLabel: 'Lots',
     lotsTooltip:
-      'Exact standard lot volume to enter in MT4 / MT5 / cTrader (Units ÷ Contract Size).',
+      'Calculated standard lot volume (Units ÷ Contract Size).',
     miniShort: 'mini',
     microShort: 'micro',
     unitsLabel: 'Units',
@@ -142,28 +142,28 @@ export const en: TranslationDictionary = {
   },
   guide: {
     title: 'Position Sizing Guide & Worked Examples',
-    lead: 'A concise practical reference covering every input, broker contract specifications, and 5 real-world multi-asset examples you can load directly into the calculator with one click.',
-    quickStartTitle: 'Size Any Trade in 4 Steps',
+    lead: 'A concise mathematical reference covering every input, standard contract specifications, and 5 real-world multi-asset examples you can load directly into the calculator with one click.',
+    quickStartTitle: 'Calculate Any Position in 4 Steps',
     quickStartSteps: [
       {
         step: '01',
-        title: 'Pick your market and account currency',
-        body: 'Open the symbol picker (or press /) to choose Forex, Metals, Crypto, Indices, or Stocks. Set your account currency — cross-currency conversion rates update automatically.',
+        title: 'Pick your symbol and calculation currency',
+        body: 'Open the symbol picker (or press /) to choose Forex, Metals, Crypto, Indices, or Equities. Set your calculation currency — cross-currency conversion rates update automatically.',
       },
       {
         step: '02',
         title: 'Set Stop-Loss by pips or exact prices',
-        body: 'Use Pips mode for quick Forex sizing, or Price mode for Gold, Crypto, Indices, and Stocks where exact chart levels matter. Switch modes seamlessly at any time.',
+        body: 'Use Pips mode for quick Forex sizing, or Price mode for Gold, Crypto, Indices, and Equities where exact chart levels matter. Switch modes seamlessly at any time.',
       },
       {
         step: '03',
-        title: 'Define balance and strict trade risk',
-        body: 'Enter your current balance/equity and pick either % risk (commonly 0.5%–2% per setup) or a fixed monetary stop amount.',
+        title: 'Define balance and risk budget',
+        body: 'Enter a reference balance and pick either % risk (commonly 0.5%–2%) or a fixed monetary amount.',
       },
       {
         step: '04',
-        title: 'Verify Contract Size & execute',
-        body: 'Forex standard lots are almost always 100,000 units. For index CFDs (US30, USTEC) or metals, verify Contract Size inside MT4/MT5 Specifications so your lot volume matches your broker.',
+        title: 'Verify Contract Size & review math',
+        body: 'Forex standard lots are almost always 100,000 units. For index instruments (US30, USTEC) or metals, adjust Contract Size to match your reference contract specification.',
       },
     ],
     examplesTitle: 'Worked Examples Across All Markets',
@@ -234,7 +234,7 @@ export const en: TranslationDictionary = {
         takeProfitRR: '3',
         summaryResult: '0.100 lots · 10 oz · Risk $100 · TP 2715.00 (+$300)',
         explanation:
-          'A $10 move per troy ounce ($2685 → $2675) with a $100 risk budget allows exactly 10 troy ounces. With a standard MT4/MT5 contract size of 100 oz per lot, enter 0.10 lots.',
+          'A $10 move per troy ounce ($2685 → $2675) with a $100 risk budget equals exactly 10 troy ounces. With a standard contract size of 100 oz per lot, that corresponds to 0.10 lots.',
       },
       {
         id: 'ex-btcusd',
@@ -259,9 +259,9 @@ export const en: TranslationDictionary = {
       },
       {
         id: 'ex-us30',
-        tag: 'Index CFD',
-        title: 'US30 (Dow Jones): Matching Broker Contract Specs',
-        subtitle: '$25,000 account, 1% risk ($250), Entry 44,600 → SL 44,475, Contract 1',
+        tag: 'Index',
+        title: 'US30 (Dow Jones): Adjusting Contract Size Presets',
+        subtitle: '$25,000 balance, 1% risk ($250), Entry 44,600 → SL 44,475, Contract 1',
         instrumentId: 'US30',
         accountCurrency: 'USD',
         accountBalance: '25000',
@@ -276,35 +276,35 @@ export const en: TranslationDictionary = {
         takeProfitRR: '2',
         summaryResult: '2.000 lots · 2 contracts · Risk $250 · TP 44,850 (+$500)',
         explanation:
-          'With a 125-point stop and $1/point contract size, $250 risk equals 2.00 lots. Note: some brokers define US30 with Contract Size = 10 — clicking the "10" preset adjusts your order to 0.20 lots immediately.',
+          'With a 125-point stop and $1/point contract size, $250 risk equals 2.00 lots. When a contract specification uses Contract Size = 10, clicking the "10" preset scales the calculated lot volume to 0.20 lots immediately.',
       },
     ],
     glossaryTitle: 'Option-by-Option Glossary',
     glossaryItems: [
       {
         term: 'Standard, Mini & Micro Lots',
-        badge: 'Order Volume',
-        body: 'In Forex, 1.00 standard lot = 100,000 base units, 0.10 (mini) = 10,000, and 0.01 (micro) = 1,000. For crypto, stocks, and index CFDs, 1.00 lot depends on your broker specification (often 1 coin, 1 share, or 1–10 index units).',
+        badge: 'Position Size',
+        body: 'In Forex, 1.00 standard lot = 100,000 base units, 0.10 (mini) = 10,000, and 0.01 (micro) = 1,000. For crypto, equities, and indices, 1.00 lot depends on the chosen contract specification (often 1 coin, 1 share, or 1–10 index units).',
       },
       {
         term: 'Pip (5-Digit Tick) vs 4-Digit Point',
         badge: 'Tick Increment',
-        body: 'On modern 5-digit MT5 & TradingView quotes (1.09345), the minimum step (1 pip) is the 5th decimal (0.00001), 3rd decimal on JPY pairs (0.001), and 2nd decimal on XAU/USD, BTC/USD & SOL/USD (0.01). If you prefer legacy 4-digit pips (0.0001), edit the Pip Size input directly or switch to Price Mode.',
+        body: 'On modern 5-digit price quotes (1.09345), the minimum step (1 pip) is the 5th decimal (0.00001), 3rd decimal on JPY pairs (0.001), and 2nd decimal on XAU/USD, BTC/USD & SOL/USD (0.01). If you prefer legacy 4-digit pips (0.0001), edit the Pip Size input directly or switch to Price Mode.',
       },
       {
-        term: 'Contract Size (MT4 / MT5 Spec)',
-        badge: 'Broker Spec',
-        body: 'The #1 cause of oversizing on Gold, Oil, and Indices. In MT4/MT5 open Market Watch → Right-click symbol → Specification → Contract Size and match that exact number in the calculator.',
+        term: 'Contract Size (Units per Lot)',
+        badge: 'Contract Spec',
+        body: 'A common source of calculation errors on Gold, Oil, and Indices. Check the exact units-per-lot convention for the instrument you are modeling and enter that number in the Contract Size field.',
       },
       {
         term: 'Quote-to-Account Conversion Rate',
         badge: 'Cross-Rates',
-        body: 'When trading USD/JPY, EUR/GBP, or DAX 40 (EUR-quoted) from a USD account, P&L accrues in the quote currency and must be converted back into your deposit currency at the live exchange rate.',
+        body: 'When modeling USD/JPY, EUR/GBP, or DAX 40 (EUR-quoted) using a USD balance, P&L accrues in the quote currency and must be converted back into your reference currency at the exchange rate.',
       },
       {
         term: 'Risk % vs Fixed Monetary Risk',
-        badge: 'Risk Management',
-        body: 'Percentage risk scales position sizing automatically as equity compounds or draws down (0.5%–2% is standard). Fixed monetary risk is useful for prop-firm daily drawdown caps.',
+        badge: 'Risk Math',
+        body: 'Percentage risk scales position sizing automatically as the reference balance grows or shrinks (0.5%–2% is standard). Fixed monetary risk is useful for modeling fixed daily risk thresholds.',
       },
       {
         term: 'Risk / Reward Ratio (R:R)',
@@ -344,24 +344,24 @@ export const en: TranslationDictionary = {
       'Fixed-height CLS-safe container ready for Google AdSense. Hidden completely in clean portfolio mode (?clean=1).',
     adSlotCompanionTitle: 'Companion Ad Slot · 300 × 250',
     adSlotCompanionDesc: 'Styled natively for the dark-plum palette with zero layout shift.',
-    brokersTitle: 'Reference CFD Broker Contract Specs',
-    brokersSubtitle: 'Compare typical raw spreads, minimum lot steps, and supported execution terminals',
-    sponsoredBadge: 'Partner Directory',
-    spreadLabel: 'Spreads from',
+    brokersTitle: 'Reference Contract Specifications',
+    brokersSubtitle: 'Typical contract sizes and tick increments across asset classes',
+    sponsoredBadge: 'Reference',
+    spreadLabel: 'Typical spread',
     minLotLabel: 'Min lot',
-    leverageLabel: 'Leverage up to',
-    platformsLabel: 'Platforms',
+    leverageLabel: 'Reference ratio',
+    platformsLabel: 'Format',
     openSpecs: 'View Specs',
   },
   footer: {
-    tagline: 'Precision multi-asset position sizing and risk management workspace.',
+    tagline: 'Standalone multi-asset position sizing and risk mathematics calculator.',
     disclaimerBtn: 'Risk Disclaimer',
     privacyBtn: 'Privacy Policy',
-    disclaimerTitle: 'Risk Disclaimer',
+    disclaimerTitle: 'Risk & Scope Disclaimer',
     disclaimerBody: [
-      'Trading Forex, precious metals, cryptocurrencies, indices, and equity CFDs carries a high level of risk and may not be suitable for all investors. Leverage can work both for and against you, potentially resulting in partial or total loss of deposited capital.',
-      'LotMetric is provided strictly for informational and educational purposes. Nothing on this website constitutes financial, investment, tax, or trading advice.',
-      'Broker contract sizes, tick sizes, commissions, swaps, and execution slippage vary across liquidity providers. Always verify contract specifications directly inside your trading terminal before placing live orders.',
+      'LotMetric is strictly a standalone mathematical calculation and educational software tool. It does not connect to any brokerage, exchange, or trading account, never holds or transfers user funds, and does not execute, route, or facilitate financial trades, sells, deposits, or withdrawals on any platform.',
+      'All calculations, reference quotes, and chart visualizations are provided strictly for informational and educational purposes. Nothing on this website constitutes financial, investment, tax, or trading advice.',
+      'Contract sizes, tick sizes, fees, and market conditions vary across external platforms. Users remain solely responsible for independently verifying all contract parameters before making any financial decisions.',
     ],
     privacyTitle: 'Privacy Policy',
     privacyBody: [

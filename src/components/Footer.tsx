@@ -81,8 +81,8 @@ export function Footer({ locale, onNavigate, t }: FooterProps) {
 
           <p className="border-t border-[#1B152B] pt-3 text-[11px] leading-relaxed text-[#6E658A]">
             {isRu
-              ? 'Исключительно для информационных и математических расчётов. Не является финансовой, инвестиционной или торговой рекомендацией.'
-              : 'For informational and mathematical calculation purposes only. Not financial, investment, or trading advice.'}
+              ? 'Автономный математический калькулятор для информационных и образовательных расчётов. LotMetric не подключается к брокерам или биржам, не даёт финансовых рекомендаций и не исполняет, не маршрутизирует и не обеспечивает сделки, продажи, пополнения или вывод средств на сторонних платформах.'
+              : 'Standalone mathematical calculator for informational and educational use only. LotMetric does not connect to brokers or exchanges, does not provide financial advice, and never executes, routes, or facilitates trades, sells, deposits, or withdrawals on any platform.'}
           </p>
         </div>
       </footer>

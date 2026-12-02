@@ -50,7 +50,6 @@ function resolveMode(): MonetizationMode {
 
 export function getMonetizationConfig(): MonetizationConfig {
   const mode = resolveMode();
-  const explicitBrokers = import.meta.env.VITE_SHOW_AFFILIATE_BROKERS === '1';
   const adsenseClient =
     (import.meta.env.VITE_ADSENSE_CLIENT as string | undefined) || DEFAULT_ADSENSE_CLIENT;
   const leaderboardSlot =
@@ -60,51 +59,11 @@ export function getMonetizationConfig(): MonetizationConfig {
   return {
     mode,
     adsenseClient,
-    showBrokers: mode === 'demo' || (mode === 'live' && explicitBrokers),
+    showBrokers: false,
     slots: {
       leaderboard: leaderboardSlot,
       companion: (import.meta.env.VITE_ADSENSE_SLOT_COMPANION as string | undefined) ?? '',
     },
-    brokers: [
-      {
-        id: 'ic-raw',
-        name: 'IC Markets',
-        badgeRu: 'Raw Spread · ECN',
-        badgeEn: 'Raw Spread · ECN',
-        spreadFrom: '0.0 pip',
-        minLot: '0.01',
-        maxLeverage: '1:500',
-        platforms: 'MT4 / MT5 / cTrader',
-        notesRu: 'Контракт 100 oz по XAU/USD и 1 контракт по индексам US30/USTEC.',
-        notesEn: 'Standard 100 oz XAU/USD contracts and 1-unit US30/USTEC index CFDs.',
-        url: 'https://www.icmarkets.com/global/en/trading-markets/forex',
-      },
-      {
-        id: 'pepperstone',
-        name: 'Pepperstone',
-        badgeRu: 'Интеграция TradingView',
-        badgeEn: 'TradingView Execution',
-        spreadFrom: '0.1 pip',
-        minLot: '0.01',
-        maxLeverage: '1:500',
-        platforms: 'TradingView / MT5 / cTrader',
-        notesRu: 'Прямая торговля с графиков TradingView, узкие спреды на мажорах и золоте.',
-        notesEn: 'Direct execution from TradingView charts with tight major and gold spreads.',
-        url: 'https://pepperstone.com/en/trading/markets/',
-      },
-      {
-        id: 'tickmill',
-        name: 'Tickmill',
-        badgeRu: 'Низкая комиссия',
-        badgeEn: 'Low Commission',
-        spreadFrom: '0.0 pip',
-        minLot: '0.01',
-        maxLeverage: '1:500',
-        platforms: 'MT4 / MT5 / TradingView',
-        notesRu: 'Комиссия от $2 за сторону на Raw-счетах, прозрачные спецификации контрактов.',
-        notesEn: 'Commissions from $2 per side on Raw accounts with transparent contract specs.',
-        url: 'https://www.tickmill.com/trading/forex',
-      },
-    ],
+    brokers: [],
   };
 }

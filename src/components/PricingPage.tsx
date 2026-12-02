@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Calculator,
   Check,
   Crown,
   Lock,
@@ -126,18 +127,18 @@ export function PricingPage({ locale, onNavigate, onOpenAuth }: PricingPageProps
   const proFeatures = isRu
     ? [
         'Всё из тарифа Free + 100% чистый интерфейс без рекламы на всех устройствах',
-        'До 15 облачных профилей проп-компаний и брокеров (FTMO, The5ers, IC Markets и свои)',
-        'Динамическое автосохранение депозита, риска и дневного лимита просадки',
-        'Персональные Contract Size, шаг пипса и знаки после запятой для каждого тикера',
-        'Строка быстрого копирования ордера в MT4 / MT5 / cTrader (Лоты · Вход · SL · TP)',
-        'Мгновенная синхронизация настроек между ПК, ноутбуком и телефоном',
+        'До 15 облачных профилей расчётов с пользовательскими правилами баланса и риска',
+        'Динамическое автосохранение баланса, процента риска и дневного лимита просадки',
+        'Персональные параметры Contract Size, шаг пипса и знаки после запятой для каждого тикера',
+        'Панель быстрого копирования расчётных значений в буфер обмена (Лоты · Вход · SL · TP)',
+        'Мгновенная синхронизация пресетов между ПК, ноутбуком и телефоном',
       ]
     : [
         'Everything in Free + 100% ad-free workspace across all devices',
-        'Up to 15 cloud-synced prop-firm & broker profiles (FTMO, The5ers, IC Markets, custom)',
-        'Real-time cloud auto-save for balance, risk rules & daily drawdown guardrail',
-        'Per-instrument Contract Size, pip size & price decimal overrides inside each profile',
-        '1-click MT4 / MT5 / cTrader Order Ticket Quick-Copy Strip (Lots · Entry · SL · TP)',
+        'Up to 15 cloud-synced calculation profiles with custom balance & risk presets',
+        'Real-time cloud auto-save for calculation balance, risk rules & daily risk guardrail',
+        'Per-instrument Contract Size, pip step & decimal precision overrides inside each profile',
+        '1-click Result Clipboard Bar (Lots · Entry · SL · TP) for journals and spreadsheets',
         'Instant cross-device sync between desktop, laptop, and mobile',
       ];
 
@@ -194,8 +195,8 @@ export function PricingPage({ locale, onNavigate, onOpenAuth }: PricingPageProps
             </h1>
             <p className="mt-1.5 max-w-[620px] text-sm leading-relaxed text-[#A69CC2]">
               {isRu
-                ? 'Калькулятор размера позиции и графики всегда бесплатны. Подключайте LotMetric Pro, если торгуете несколько проп-счетов или брокеров с разными спецификациями контрактов.'
-                : 'Precision position sizing and live charts remain free forever. Upgrade to LotMetric Pro for cloud prop-firm templates, custom contract specs, terminal quick-copy, and an ad-free workspace.'}
+                ? 'Математический калькулятор размера позиции и графики всегда бесплатны. Подключайте LotMetric Pro, чтобы хранить облачные профили расчётов, настраивать формулы контрактов по инструментам и работать без рекламы.'
+                : 'Precision position sizing math and interactive charts remain free forever. Upgrade to LotMetric Pro for cloud-synced calculation profiles, per-symbol contract math overrides, 1-click result copy, and an ad-free workspace.'}
             </p>
           </div>
           <div className="font-mono text-xs text-[#8D81AD]">
@@ -267,8 +268,8 @@ export function PricingPage({ locale, onNavigate, onOpenAuth }: PricingPageProps
                     ? 'Выгода 30%'
                     : 'Save 30%'
                   : isRu
-                    ? 'Для проп-трейдеров'
-                    : 'Multi-Account Pro'}
+                    ? 'Мульти-профили'
+                    : 'Multi-Preset Pro'}
               </span>
             </div>
 
@@ -347,6 +348,25 @@ export function PricingPage({ locale, onNavigate, onOpenAuth }: PricingPageProps
             )}
           </div>
         </section>
+      </div>
+
+      {/* Standalone Calculator Scope Disclosure */}
+      <div className="flex items-start gap-3 rounded-[14px] border border-[#2C2444] bg-[#120F1D] p-4 sm:p-5">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-[#322850] bg-[#181329] text-[#9F84F2]">
+          <Calculator className="h-4 w-4" strokeWidth={1.75} />
+        </span>
+        <div className="text-xs leading-relaxed text-[#A69CC2]">
+          <div className="font-semibold text-[#EFEAFD]">
+            {isRu
+              ? 'Автономный математический калькулятор — без брокерских функций и исполнения сделок'
+              : 'Standalone Mathematical Calculator Only — No Brokerage or Trade Execution'}
+          </div>
+          <p className="mt-1">
+            {isRu
+              ? 'LotMetric (lotmetric.trade) — это исключительно автономный аналитический и образовательный программный инструмент для математического расчёта риска и размера позиции. Сервис не подключается к брокерам, биржам или торговым счетам, не хранит и не переводит денежные средства и не исполняет, не маршрутизирует и не обеспечивает финансовые сделки, продажи, пополнения или вывод средств на сторонних платформах.'
+              : 'LotMetric (lotmetric.trade) is strictly a standalone mathematical calculation and educational software tool. It does not connect to any brokerage, exchange, or trading account, never holds or transfers user funds, and does not execute, route, or facilitate financial trades, sells, deposits, or withdrawals on any third-party platform.'}
+          </p>
+        </div>
       </div>
 
       {/* Merchant of Record & Compliance Transparency Bar */}

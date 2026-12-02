@@ -58,18 +58,18 @@ export function UpgradeModal({
     ? [
         {
           icon: Layers,
-          title: 'Вкладки-шаблоны проп-компаний и брокеров',
-          desc: 'До 15 счетов (FTMO, The5ers, личные брокеры) с динамическим автосохранением депозита, валюты и риска в облаке.',
+          title: 'Облачные профили расчётов',
+          desc: 'До 15 синхронизированных пресетов с динамическим автосохранением баланса, валюты и параметров риска в облаке.',
         },
         {
           icon: Shield,
-          title: 'Индивидуальные спецификации под каждый тикер',
-          desc: 'Запоминайте свой Contract Size, шаг пипса и число знаков отдельно для золота, газа, индексов и крипты в каждом шаблоне.',
+          title: 'Индивидуальные формулы под каждый тикер',
+          desc: 'Сохраняйте свой Contract Size, шаг пипса и число знаков отдельно для золота, газа, индексов и криптовалют в каждом профиле.',
         },
         {
           icon: Zap,
-          title: 'Быстрое копирование ордера в MT4 / MT5 / cTrader',
-          desc: 'Единая полоска ордера (Лоты · Вход · SL · TP) — копирование чистого числа в 1 клик или двойным нажатием без лишних иконок.',
+          title: 'Панель быстрого копирования результатов',
+          desc: 'Единая строка расчётных значений (Лоты · Вход · SL · TP) — копирование чистых чисел в буфер обмена для журналов и таблиц в 1 клик.',
         },
         {
           icon: EyeOff,
@@ -80,18 +80,18 @@ export function UpgradeModal({
     : [
         {
           icon: Layers,
-          title: 'Prop-Firm & Broker Account Tabs',
-          desc: 'Up to 15 cloud-synced account templates (FTMO, The5ers, personal ECN) with live balance & risk auto-save.',
+          title: 'Saved Calculation Profiles',
+          desc: 'Up to 15 cloud-synced calculation presets with live balance, currency & risk auto-save across devices.',
         },
         {
           icon: Shield,
-          title: 'Per-Instrument Contract & Precision Overrides',
-          desc: 'Save custom Contract Size, pip step, and price decimals per symbol inside each broker template.',
+          title: 'Per-Symbol Math & Precision Overrides',
+          desc: 'Save custom Contract Size, pip step, and price decimals per symbol inside each calculation profile.',
         },
         {
           icon: Zap,
-          title: '1-Click Terminal Quick Copy (MT4 / MT5 / cTrader)',
-          desc: 'Unified order ticket strip (Lots · Entry · SL · TP) copying clean dot-decimal figures ready to paste straight into your broker.',
+          title: '1-Click Result Clipboard Bar',
+          desc: 'Unified numeric output strip (Lots · Entry · SL · TP) copying clean dot-decimal values for journals and spreadsheets.',
         },
         {
           icon: EyeOff,
@@ -174,8 +174,8 @@ export function UpgradeModal({
               <h2 className="text-base font-bold text-[#F3F0FA]">LotMetric Pro</h2>
               <p className="text-[11px] text-[#968AB6]">
                 {isRu
-                  ? 'Рабочее пространство для проп-трейдеров и мульти-счетов'
-                  : 'Cloud workspace for prop-firm & multi-broker traders'}
+                  ? 'Облачное рабочее пространство для мульти-профильных расчётов'
+                  : 'Cloud workspace for multi-preset risk calculation'}
               </p>
             </div>
           </div>

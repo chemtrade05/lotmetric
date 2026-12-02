@@ -215,7 +215,7 @@ export function ResultsTray({
         </div>
       )}
 
-      {/* Prop-Firm Daily Drawdown Guardrail (Pro templates with daily cap) */}
+      {/* Daily Risk Guardrail (Pro calculation profiles with daily threshold) */}
       {exceedsDailyCap && (
         <div
           role="alert"
@@ -224,8 +224,8 @@ export function ResultsTray({
           <AlertTriangle className="h-4 w-4 shrink-0 text-[#E5A94C]" />
           <span>
             {isRu
-              ? `Риск сделки (${riskPercentText}) превышает дневной лимит шаблона (${dailyDrawdownPct}%).`
-              : `Trade risk (${riskPercentText}) exceeds this template's daily drawdown limit (${dailyDrawdownPct}%).`}
+              ? `Расчётный риск (${riskPercentText}) превышает дневной лимит профиля (${dailyDrawdownPct}%).`
+              : `Calculated risk (${riskPercentText}) exceeds this profile's daily risk threshold (${dailyDrawdownPct}%).`}
           </span>
         </div>
       )}
@@ -496,7 +496,7 @@ export function ResultsTray({
         </div>
       )}
 
-      {/* Pro Terminal Quick-Copy Order Strip (MT4 / MT5 / cTrader) */}
+      {/* Pro Quick Clipboard Bar */}
       {quickCopyOn && result.valid && (
         <div className="mt-3 rounded-[12px] border border-[#322750] bg-[#141022] p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -504,8 +504,8 @@ export function ResultsTray({
               <Zap className="h-3.5 w-3.5 text-[#9F84F2]" />
               <span>
                 {isRu
-                  ? 'Ордер для MT4 / MT5 / cTrader · клик = копировать'
-                  : 'MT4 / MT5 / cTrader Ticket · click to copy'}
+                  ? 'Быстрое копирование расчёта · клик = копировать'
+                  : 'Quick Clipboard Bar · click to copy'}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -668,8 +668,8 @@ export function ResultsTray({
             title={
               isPro
                 ? isRu
-                  ? 'Быстрое копирование Лотов, Входа, SL и TP для вставки в MT4/MT5/cTrader'
-                  : '1-click copy for Lots, Entry, SL & TP formatted for MT4/MT5/cTrader'
+                  ? 'Быстрое копирование расчётных значений (Лоты, Вход, SL и TP) в буфер обмена'
+                  : '1-click copy for calculated Lots, Entry, SL & TP values to clipboard'
                 : isRu
                   ? 'Доступно в LotMetric Pro ($5/мес)'
                   : 'Available in LotMetric Pro ($5/mo)'

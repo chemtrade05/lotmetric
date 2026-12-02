@@ -519,7 +519,7 @@ export async function fetchInstrumentCandles(
           const response: CandleSeriesResponse = {
             candles,
             isLive: true,
-            provider: data.source || 'Market Feed',
+            provider: isMt5 ? 'Market Data Feed' : data.source || 'Market Data Feed',
           };
           candleCache.set(cacheKey, { data: response, ts: Date.now() });
           return response;

@@ -30,20 +30,21 @@ function getLegalContent(doc: LegalDocKind, locale: Locale): {
       ? {
           title: 'Условия использования',
           subtitle: `Правила использования веб-приложения LotMetric (${domain}) и подписки LotMetric Pro.`,
-          updatedAt: 'Обновлено: ноябрь 2026',
+          updatedAt: 'Обновлено: декабрь 2026',
           sections: [
             {
-              heading: '1. Описание сервиса',
+              heading: '1. Описание сервиса (исключительно автономный калькулятор)',
               paragraphs: [
-                `LotMetric (${domain}) — это онлайн-инструмент аналитического расчёта размера торговой позиции (лотов, единиц базового актива, стоимости пипса, маржинальной стоимости и соотношения Risk/Reward) для рынков Форекс, металлов, сырьевых товаров, криптовалют, фондовых индексов и акций CFD.`,
-                'Сервис предоставляется по модели Freemium: базовый калькулятор, графики и справочник доступны бесплатно без регистрации, а расширенное облачное рабочее пространство доступно по подписке LotMetric Pro.',
+                `LotMetric (${domain}) — это автономный аналитический и образовательный онлайн-калькулятор для математического расчёта размера позиции (лотов, единиц базового актива, стоимости пипса, номинальной стоимости и соотношения Risk/Reward) для рынков Форекс, металлов, сырьевых товаров, криптовалют, фондовых индексов и акций.`,
+                'Сервис предоставляется по модели Freemium: базовый калькулятор, справочные графики и глоссарий доступны бесплатно без регистрации, а расширенное облачное рабочее пространство доступно по подписке LotMetric Pro.',
+                'LotMetric НЕ является брокером, дилером, биржей, платёжным посредником или финансовым советником. Приложение не подключается к внешним торговым счетам или API брокеров, не хранит и не переводит пользовательские средства и не исполняет, не маршрутизирует и не обеспечивает финансовые сделки, продажи, пополнения или вывод средств на каких-либо сторонних платформах.',
               ],
             },
             {
-              heading: '2. Отказ от финансовых рекомендаций и риски торговли',
+              heading: '2. Отказ от финансовых рекомендаций и риски',
               paragraphs: [
-                'Все расчёты, котировки и графики в LotMetric носят исключительно информационный и аналитический характер и не являются инвестиционной, брокерской или финансовой рекомендацией.',
-                'Маржинальная торговля и торговля CFD, Форекс и криптовалютами сопряжены с высоким риском потери капитала. Перед размещением реального ордера вы обязаны самостоятельно сверять размер контракта (Contract Size), шаг цены, свопы, комиссии и маржинальные требования в торговом терминале вашего брокера (MT4, MT5, cTrader или биржи).',
+                'Все расчёты, справочные котировки и графики в LotMetric носят исключительно информационный, математический и образовательный характер и не являются инвестиционной, брокерской или финансовой рекомендацией.',
+                'Операции с финансовыми инструментами сопряжены с высоким риском потери капитала. Пользователь самостоятельно отвечает за проверку размера контракта (Contract Size), шага цены, комиссий и условий маржи в собственных источниках данных перед принятием любых финансовых решений.',
               ],
             },
             {
@@ -56,7 +57,7 @@ function getLegalContent(doc: LegalDocKind, locale: Locale): {
             {
               heading: '4. Подписка LotMetric Pro, оплата и автопродление',
               paragraphs: [
-                'Тариф LotMetric Pro стоит $5 в месяц при помесячной оплате либо $42 в год при годовой оплате (эквивалент $3.50/мес). Подписка открывает до 15 облачных профилей проп-счетов и брокеров, сохранение спецификаций по каждому инструменту, панель быстрого копирования ордера и полное отключение рекламы.',
+                'Тариф LotMetric Pro стоит $5 в месяц при помесячной оплате либо $42 в год при годовой оплате (эквивалент $3.50/мес). Подписка открывает до 15 облачных профилей расчётов, сохранение пользовательских формул контрактов по инструментам, панель быстрого копирования расчётных значений в буфер обмена и полное отключение рекламы.',
                 'Приём платежей, выставление счетов (инвойсов) и уплата применимых налогов (VAT / Sales Tax) осуществляются нашим авторизованным платёжным партнёром (Merchant of Record) — Paddle.com Market Ltd. («Paddle»). Совершая покупку, вы также принимаете Условия покупателя Paddle (Paddle Buyer Terms).',
                 'Подписка продлевается автоматически в конце оплаченного периода. Вы можете отменить автопродление в любой момент до даты следующего списания — доступ к Pro сохранится до конца уже оплаченного срока.',
               ],
@@ -70,7 +71,7 @@ function getLegalContent(doc: LegalDocKind, locale: Locale): {
             {
               heading: '6. Ограничение ответственности и контакты',
               paragraphs: [
-                'Сервис предоставляется на условиях «как есть» (as is). LotMetric не несёт ответственности за торговые убытки, проскальзывания, задержки сторонних поставщиков котировок (Binance, Yahoo Finance, TradingView) или несовпадение спецификаций сторонних брокеров.',
+                'Сервис предоставляется на условиях «как есть» (as is). LotMetric не несёт ответственности за финансовые убытки, задержки сторонних поставщиков справочных котировок (Binance, Yahoo Finance, TradingView) или несовпадение параметров контрактов на сторонних платформах.',
                 `По всем вопросам, связанным с Условиями использования или подпиской, свяжитесь с нами по адресу ${email}.`,
               ],
             },
@@ -79,20 +80,21 @@ function getLegalContent(doc: LegalDocKind, locale: Locale): {
       : {
           title: 'Terms of Service',
           subtitle: `Terms governing your use of the LotMetric web application (${domain}) and LotMetric Pro subscriptions.`,
-          updatedAt: 'Last updated: November 2026',
+          updatedAt: 'Last updated: December 2026',
           sections: [
             {
-              heading: '1. Service Description',
+              heading: '1. Service Description (Standalone Mathematical Calculator Only)',
               paragraphs: [
-                `LotMetric (${domain}) is an analytical position sizing and risk management calculator for Forex, Metals, Commodities, Cryptocurrencies, Equity Indices, and Stock CFDs.`,
-                'The core position size calculator, live quote feeds, interactive chart levels, and reference guide are available free of charge without registration. Optional cloud account profiles, per-instrument contract overrides, terminal quick-copy tools, and an ad-free experience are offered via the LotMetric Pro subscription.',
+                `LotMetric (${domain}) is a standalone analytical and educational software calculator for computing position sizes, base asset units, pip values, notional values, and Risk/Reward ratios across Forex, Metals, Commodities, Cryptocurrencies, Equity Indices, and Stocks.`,
+                'The core position size calculator, reference quote feeds, interactive chart levels, and educational reference guide are available free of charge without registration. Optional cloud-synced calculation profiles, per-symbol contract math overrides, a 1-click result clipboard bar, and an ad-free workspace are offered via the LotMetric Pro software subscription.',
+                'LotMetric is strictly a standalone calculation utility. LotMetric is NOT a broker, dealer, exchange, custodian, payment intermediary, or financial advisor. The service does NOT connect to external brokerage or exchange accounts, does NOT hold, transmit, or manage funds, and does NOT execute, route, or facilitate financial trades, sells, deposits, or withdrawals on any third-party platform.',
               ],
             },
             {
-              heading: '2. No Financial Advice & Trading Risk Disclaimer',
+              heading: '2. No Financial Advice & Risk Disclaimer',
               paragraphs: [
-                'All calculations, reference quotes, and chart visualizations provided by LotMetric are for informational and educational purposes only. Nothing on this site constitutes investment, trading, tax, or financial advice.',
-                'Trading leveraged financial instruments (Forex, CFDs, futures, and digital assets) carries a substantial risk of loss. You remain solely responsible for verifying exact Contract Size, tick size, spreads, commissions, and margin rules inside your broker terminal (MT4, MT5, cTrader, or exchange) prior to executing any live order.',
+                'All mathematical outputs, reference quotes, and chart visualizations provided by LotMetric are strictly for informational and educational purposes only. Nothing on this website constitutes investment, trading, tax, or financial advice.',
+                'Financial markets carry a substantial risk of loss. You remain solely responsible for independently verifying Contract Size, tick size, fees, and margin requirements from your own sources before making any independent financial decisions.',
               ],
             },
             {
@@ -105,7 +107,7 @@ function getLegalContent(doc: LegalDocKind, locale: Locale): {
             {
               heading: '4. LotMetric Pro Subscriptions & Merchant of Record',
               paragraphs: [
-                'LotMetric Pro is priced at $5 USD per month (billed monthly) or $42 USD per year (billed annually, equivalent to $3.50/month). Pro access activates immediately upon payment confirmation.',
+                'LotMetric Pro is a digital software subscription priced at $5 USD per month (billed monthly) or $42 USD per year (billed annually, equivalent to $3.50/month). Pro access activates immediately upon payment confirmation.',
                 'Our order process, payment processing, invoicing, and global VAT/Sales Tax compliance are conducted by our authorized online reseller and Merchant of Record, Paddle.com Market Ltd. ("Paddle"). By purchasing LotMetric Pro, you also agree to Paddle\'s Buyer Terms.',
                 'Subscriptions renew automatically at the end of each billing cycle unless canceled beforehand. You may cancel auto-renewal at any time; your Pro features remain active until the end of the current paid period.',
               ],
@@ -119,7 +121,7 @@ function getLegalContent(doc: LegalDocKind, locale: Locale): {
             {
               heading: '6. Limitation of Liability & Contact',
               paragraphs: [
-                'LotMetric is provided "as is" and "as available" without warranties of any kind. To the maximum extent permitted by applicable law, LotMetric is not liable for trading losses, execution slippage, third-party market data delays, or broker specification mismatches.',
+                'LotMetric is provided "as is" and "as available" without warranties of any kind. To the maximum extent permitted by applicable law, LotMetric is not liable for financial losses, third-party reference data delays, or parameter differences on external platforms.',
                 `For any questions regarding these Terms, contact us at ${email}.`,
               ],
             },
@@ -138,7 +140,7 @@ function getLegalContent(doc: LegalDocKind, locale: Locale): {
               heading: '1. Какие данные мы собираем',
               paragraphs: [
                 'Без аккаунта: калькулятор работает локально в вашем браузере. Мы сохраняем в localStorage только выбранный язык интерфейса, валюту депозита, избранные и недавние тикеры.',
-                'При создании аккаунта: мы сохраняем ваш email, отображаемое имя (никнейм), криптографический хэш пароля (PBKDF2-SHA256 с уникальной случайной солью — исходный пароль никогда не хранится и не читается), а также созданные вами в Pro-тарифе профили счетов и настройки инструментов.',
+                'При создании аккаунта: мы сохраняем ваш email, отображаемое имя (никнейм), криптографический хэш пароля (PBKDF2-SHA256 с уникальной случайной солью — исходный пароль никогда не хранится и не читается), а также созданные вами в Pro-тарифе профили расчётов и пользовательские параметры инструментов.',
               ],
             },
             {
@@ -176,7 +178,7 @@ function getLegalContent(doc: LegalDocKind, locale: Locale): {
               heading: '1. Data We Collect',
               paragraphs: [
                 'Without an account: all position sizing math runs locally in your browser. We store only interface preferences (language, account currency, favorite and recent instruments) in your browser localStorage.',
-                'With a registered account: we store your email address, chosen display nickname, a salted PBKDF2-SHA256 password hash (we never store plaintext passwords), subscription tier metadata, and any account profiles or per-instrument specifications you save in LotMetric Pro.',
+                'With a registered account: we store your email address, chosen display nickname, a salted PBKDF2-SHA256 password hash (we never store plaintext passwords), subscription tier metadata, and any calculation profiles or per-symbol parameters you save in LotMetric Pro.',
               ],
             },
             {
