@@ -104,9 +104,6 @@ function pageToPath(page: AppPage): string {
 function detectInitialLocale(urlLang: string | null, savedLocale?: Locale): Locale {
   if (urlLang === 'ru' || urlLang === 'en') return urlLang;
   if (savedLocale === 'ru' || savedLocale === 'en') return savedLocale;
-  if (typeof navigator !== 'undefined' && navigator.language) {
-    return /^(ru|uk|be|kk)\b/i.test(navigator.language) ? 'ru' : 'en';
-  }
   return 'en';
 }
 

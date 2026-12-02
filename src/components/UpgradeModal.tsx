@@ -74,7 +74,7 @@ export function UpgradeModal({
         {
           icon: EyeOff,
           title: 'Чистый интерфейс без рекламы',
-          desc: 'Все рекламные баннеры и партнёрские карточки полностью скрываются после активации подписки.',
+          desc: '100% чистый интерфейс — все рекламные баннеры полностью скрываются после активации подписки.',
         },
       ]
     : [
@@ -96,7 +96,7 @@ export function UpgradeModal({
         {
           icon: EyeOff,
           title: '100% Ad-Free Workspace',
-          desc: 'Display ads and sponsored broker cards vanish completely across all devices.',
+          desc: '100% ad-free workspace — all display ads removed across all devices.',
         },
       ];
 
